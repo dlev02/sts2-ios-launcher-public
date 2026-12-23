@@ -27,6 +27,7 @@ public static class ToolsScreen
     public const string ClearShaderCacheLabel = "Clear shader cache";
     public const string ClearShaderCacheWorking = "Clearing shader cache...";
     public const string ShareGameLogLabel = "Share game log";
+    public const string ShareGameLogFooter = "The log is from the last game launch, and shows your Steam account number.";
 
     public static string ClearShaderCacheQuestionFor(string device = "iPhone") =>
         $"Clear the shader cache on this {device}?\nYou will need to close and reopen the app. Preparing effects for the installed game takes a few minutes.";
@@ -48,6 +49,14 @@ public static class ToolsScreen
         UnlockAllState.Queued => "The game will apply Unlock all before the main menu next time it starts. Cancel it here to play without it.\n\n" + CloudWarning,
         UnlockAllState.Unavailable => $"The app can't run Unlock all with the game version on this {device}.\n\n" + What,
         _ => What + $"\n\nThe app backs up your saves on this {device} first.\n\n" + CloudWarning,
+    };
+
+    /// <summary>The same in one line, for the card that keeps <see cref="Status"/> under Details.</summary>
+    public static string Summary(UnlockAllState state) => state switch
+    {
+        UnlockAllState.Queued => "Applies the next time the game starts.",
+        UnlockAllState.Unavailable => "This game version cannot run it.",
+        _ => "Discovers every card, relic and event, and opens every ascension. Your saves are backed up first.",
     };
 
     /// <summary>The home screen row's value.</summary>

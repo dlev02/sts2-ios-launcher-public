@@ -17,13 +17,17 @@ namespace STS2Mobile.FullGame;
 public sealed partial class LauncherView
 {
     private const int QrPixels = 540;
-    private const float ContentWidth = 1040;
+    private const int FormPadding = 32;
+    private const int DockGap = 24;
     private const string AppName = "STS2 Mobile";
     private const string CloseLabel = "Close the app";
 
     private readonly Control _root;
     private readonly ColorRect _backdrop;
     private readonly MarginContainer _frame;
+    private readonly MarginContainer _navPad;
+    private readonly MarginContainer _pagePad;
+    private readonly MarginContainer _dockPad;
     private readonly Button _back;
     private readonly Label _backLabel;
     private readonly Control _backChevron;
@@ -32,13 +36,14 @@ public sealed partial class LauncherView
     private readonly ColorRect _navDivider;
     private readonly ColorRect _dockDivider;
     private readonly ScrollContainer _pageScroll;
+    private readonly Control _scrollIndicator;
     private readonly VBoxContainer _page;
     private readonly Label _heading;
     private readonly PanelContainer _notice;
     private readonly Control _noticeIconHost;
     private readonly Label _noticeTitle;
     private readonly Label _noticeText;
-    private readonly PanelContainer _homeHero;
+    private readonly VBoxContainer _homeHero;
     private readonly ClimbRail _climb = new();
     private readonly PanelContainer _progressCard;
     private readonly Control _spinner;
@@ -60,7 +65,7 @@ public sealed partial class LauncherView
     private readonly VBoxContainer _rows;
     private readonly VBoxContainer _accountSection;
     private readonly VBoxContainer _dockWrap;
-    private readonly VBoxContainer _dock;
+    private readonly HFlowContainer _dock;
 
     private readonly Button _useAccount;
     private readonly Button _useQr;
@@ -73,14 +78,18 @@ public sealed partial class LauncherView
     private readonly Button _chooseVersion;
     private readonly Button _deleteGame;
 
+    private readonly Action[] _dockIconThemes;
     private readonly List<Button> _dynamicButtons = [];
     private readonly Control[] _switchable;
     private readonly EdgeSwipeDetector _edgeSwipe = new();
     private LauncherChoiceTone _choiceFirstTone = LauncherChoiceTone.Primary;
     private bool _hasLargeTitle;
     private string _compactNavTitle = AppName;
+    private string _restingNavTitle = AppName;
     private float _leftSafeInset;
-    private (int Left, int Right, int Top, int Bottom)? _appliedMargins;
+    private int _bottomInset;
+    private Tween? _indicatorFade;
+    private (int Left, int Right, int Top, int Bottom, int Side)? _appliedMargins;
     private int _screenGeneration;
     private string? _lastLogged;
     private Notice? _currentNotice;
@@ -102,7 +111,9 @@ public sealed partial class LauncherView
     public event Action? SignInAgainRequested;
     public event Action? AccountRequested;
     public event Action? TokenLockRequested;
+#pragma warning disable CS0067 // Nothing raises it now that Play and Play Online make the choice; Launcher still listens.
     public event Action? SteamMultiplayerToggled;
+#pragma warning restore CS0067
     public event Action? SignOutRequested;
     public event Action? CloudSavesRequested;
     public event Action? CloudGetRequested;
@@ -119,6 +130,7 @@ public sealed partial class LauncherView
     public LauncherView(Control root)
     {
         _root = root;
+        MeasureScreen();
         root.Theme = LauncherTheme.Create();
         _backdrop = new ColorRect { Color = LauncherTheme.Canvas, AnchorRight = 1, AnchorBottom = 1, MouseFilter = Control.MouseFilterEnum.Ignore };
         root.AddChild(_backdrop);
@@ -154,8 +166,11 @@ public sealed partial class LauncherView
         rightSlot.AddChild(_navRight);
         navBar.AddChild(rightSlot);
 
-        shell.AddChild(navBar);
-        _navDivider = new ColorRect { Color = LauncherTheme.Separator, CustomMinimumSize = new Vector2(0, 2), MouseFilter = Control.MouseFilterEnum.Ignore };
+        // Each part of the page centers its own content, so the page scrolls from the screen's edges and the dividers reach them.
+        _navPad = new MarginContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        _navPad.AddChild(navBar);
+        shell.AddChild(_navPad);
+        _navDivider = new ColorRect { Color = Colors.Transparent, CustomMinimumSize = new Vector2(0, 2), MouseFilter = Control.MouseFilterEnum.Ignore };
         shell.AddChild(_navDivider);
 
         // Scrolls on every screen, so content is not cut off on shorter iPhones.
@@ -164,37 +179,38 @@ public sealed partial class LauncherView
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
             SizeFlagsVertical = Control.SizeFlags.ExpandFill,
             HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
-            VerticalScrollMode = ScrollContainer.ScrollMode.Auto,
+            VerticalScrollMode = ScrollContainer.ScrollMode.ShowNever,
             ScrollDeadzone = 24,
         };
-        _pageScroll.GetVScrollBar().ValueChanged += _ => UpdateNavChrome();
         _pageScroll.ScrollStarted += CancelPressedScrollButtons;
-        shell.AddChild(_pageScroll);
+        var pageArea = new MarginContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ExpandFill };
+        pageArea.AddChild(_pageScroll);
+        _scrollIndicator = new Control { MouseFilter = Control.MouseFilterEnum.Ignore, Modulate = Colors.Transparent };
+        _scrollIndicator.Draw += DrawScrollIndicator;
+        pageArea.AddChild(_scrollIndicator);
+        shell.AddChild(pageArea);
 
-        var pageWrap = new MarginContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Pass };
-        pageWrap.AddThemeConstantOverride("margin_top", 24);
-        pageWrap.AddThemeConstantOverride("margin_bottom", 32);
-        pageWrap.AddThemeConstantOverride("margin_right", 6);
-        _pageScroll.AddChild(pageWrap);
+        _pagePad = new MarginContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Pass };
+        _pagePad.AddThemeConstantOverride("margin_top", 16);
+        _pageScroll.AddChild(_pagePad);
 
         _page = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        _page.AddThemeConstantOverride("separation", 28);
-        pageWrap.AddChild(_page);
+        _page.AddThemeConstantOverride("separation", 36);
+        _pagePad.AddChild(_page);
 
         _heading = LauncherTheme.Text("", LauncherTheme.Heading, LauncherTheme.LargeTitleSize, LauncherTheme.Ink);
         _heading.AutowrapMode = TextServer.AutowrapMode.WordSmart;
 
         _notice = new PanelContainer { Visible = false, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Pass };
         var noticeRow = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        noticeRow.AddThemeConstantOverride("separation", 22);
+        noticeRow.AddThemeConstantOverride("separation", 24);
         _noticeIconHost = new MarginContainer { SizeFlagsVertical = Control.SizeFlags.ShrinkBegin, MouseFilter = Control.MouseFilterEnum.Ignore };
-        _noticeIconHost.AddThemeConstantOverride("margin_top", 4);
         noticeRow.AddChild(_noticeIconHost);
         var noticeLines = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
         noticeLines.AddThemeConstantOverride("separation", 6);
-        _noticeTitle = LauncherTheme.Text("", LauncherTheme.BodyStrong, LauncherTheme.BodySize, LauncherTheme.Success);
+        _noticeTitle = LauncherTheme.Text("", LauncherTheme.BodyStrong, LauncherTheme.RowTitleSize, LauncherTheme.Ink);
         _noticeTitle.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        _noticeText = LauncherTheme.Text("", LauncherTheme.Body, LauncherTheme.SmallSize, LauncherTheme.Ink);
+        _noticeText = LauncherTheme.Text("", LauncherTheme.Body, LauncherTheme.SmallSize, LauncherTheme.InkSecondary);
         _noticeText.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _noticeText.AddThemeConstantOverride("line_spacing", 6);
         noticeLines.AddChild(_noticeTitle);
@@ -202,13 +218,11 @@ public sealed partial class LauncherView
         noticeRow.AddChild(noticeLines);
         _notice.AddChild(noticeRow);
 
-        _homeHero = new PanelContainer { Visible = false, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Pass };
-        _homeHero.AddThemeStyleboxOverride("panel", LauncherTheme.CardBox(padX: 36, padY: 32));
+        _homeHero = new VBoxContainer { Visible = false, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        _homeHero.AddThemeConstantOverride("separation", 12);
 
-        _progressCard = new PanelContainer { Visible = false, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Pass };
-        _progressCard.AddThemeStyleboxOverride("panel", LauncherTheme.CardBox(padX: 36, padY: 34));
         var progressBox = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        progressBox.AddThemeConstantOverride("separation", 24);
+        progressBox.AddThemeConstantOverride("separation", 30);
         var progressHeader = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         progressHeader.AddThemeConstantOverride("separation", 24);
         _spinner = LauncherControls.MakeSpinner(64);
@@ -219,23 +233,24 @@ public sealed partial class LauncherView
         _progressText.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         _progressText.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         progressHeader.AddChild(_progressText);
-        _percentLabel = LauncherTheme.Text("", LauncherTheme.Figures, LauncherTheme.RowTitleSize, LauncherTheme.Accent);
+        _percentLabel = LauncherTheme.Text("", LauncherTheme.Figures, LauncherTheme.BodySize, LauncherTheme.InkSecondary);
         _percentLabel.CustomMinimumSize = new Vector2(140f, 0f);
         _percentLabel.HorizontalAlignment = HorizontalAlignment.Right;
         _percentLabel.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
         progressHeader.AddChild(_percentLabel);
         progressBox.AddChild(progressHeader);
-        _bar = new ProgressBar { MaxValue = 1, Step = 0.001, ShowPercentage = false, CustomMinimumSize = new Vector2(0, 18), MouseFilter = Control.MouseFilterEnum.Ignore };
+        _bar = new ProgressBar { MaxValue = 1, Step = 0.001, ShowPercentage = false, CustomMinimumSize = new Vector2(0, LauncherTheme.ProgressBarHeight), MouseFilter = Control.MouseFilterEnum.Ignore };
         progressBox.AddChild(_bar);
-        _progressCard.AddChild(progressBox);
+        _progressCard = LauncherControls.Card(progressBox);
+        _progressCard.Visible = false;
 
         _status = LauncherTheme.Text("", LauncherTheme.Body, LauncherTheme.BodySize, LauncherTheme.InkSecondary);
         _status.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _status.AddThemeConstantOverride("line_spacing", 10);
 
-        _accountField = new LauncherControls.LauncherField("Steam account name", LineEdit.VirtualKeyboardTypeEnum.Default, secret: false, trimOnPaste: true);
-        _passwordField = new LauncherControls.LauncherField("Password", LineEdit.VirtualKeyboardTypeEnum.Password, secret: true, trimOnPaste: false);
-        _guardCodeField = new LauncherControls.LauncherField("Steam Guard code", LineEdit.VirtualKeyboardTypeEnum.Default, secret: false, trimOnPaste: true);
+        _accountField = new LauncherControls.LauncherField("Steam account name", LineEdit.VirtualKeyboardTypeEnum.Default, secret: false, () => LauncherTheme.SubSurface);
+        _passwordField = new LauncherControls.LauncherField("Password", LineEdit.VirtualKeyboardTypeEnum.Password, secret: true, () => LauncherTheme.SubSurface, trimOnPaste: false);
+        _guardCodeField = new LauncherControls.LauncherField("Steam Guard code", LineEdit.VirtualKeyboardTypeEnum.Default, secret: false, () => LauncherTheme.SubSurface);
         _account = _accountField.Input;
         _password = _passwordField.Input;
         _guardCode = _guardCodeField.Input;
@@ -254,8 +269,6 @@ public sealed partial class LauncherView
         _password.TextSubmitted += _ => SubmitCredentials();
         _guardCode.TextSubmitted += _ => SubmitGuardCode();
 
-        _formCard = new PanelContainer { Visible = false, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Pass };
-        _formCard.AddThemeStyleboxOverride("panel", LauncherTheme.CardBox(padX: 32, padY: 32));
         var formBox = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         formBox.AddThemeConstantOverride("separation", 20);
         formBox.AddChild(_accountField.Root);
@@ -263,7 +276,8 @@ public sealed partial class LauncherView
         formBox.AddChild(_guardCodeField.Root);
         formBox.AddChild(_formError);
         formBox.AddChild(_formSubmit);
-        _formCard.AddChild(formBox);
+        _formCard = LauncherControls.Card(formBox, FormPadding, FormPadding);
+        _formCard.Visible = false;
 
         _qr = new TextureRect
         {
@@ -279,26 +293,33 @@ public sealed partial class LauncherView
         _qrFrame.AddChild(_qr);
 
         _rows = new VBoxContainer { Visible = false, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        _rows.AddThemeConstantOverride("separation", 30);
+        _rows.AddThemeConstantOverride("separation", 36);
 
         _accountSection = new VBoxContainer { Visible = false, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        _accountSection.AddThemeConstantOverride("separation", 28);
+        _accountSection.AddThemeConstantOverride("separation", 40);
 
         _dockWrap = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _dockWrap.AddThemeConstantOverride("separation", 0);
-        _dockDivider = new ColorRect { Color = LauncherTheme.Separator, CustomMinimumSize = new Vector2(0, 2), MouseFilter = Control.MouseFilterEnum.Ignore };
+        _dockDivider = new ColorRect { Color = Colors.Transparent, CustomMinimumSize = new Vector2(0, 2), MouseFilter = Control.MouseFilterEnum.Ignore };
         _dockWrap.AddChild(_dockDivider);
-        var dockPad = new MarginContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        dockPad.AddThemeConstantOverride("margin_top", 22);
-        dockPad.AddThemeConstantOverride("margin_bottom", 8);
-        _dock = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        _dock.AddThemeConstantOverride("separation", 16);
-        dockPad.AddChild(_dock);
-        _dockWrap.AddChild(dockPad);
+        _dockPad = new MarginContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        _dockPad.AddThemeConstantOverride("margin_top", 24);
+        // Two buttons to a row where the page is wide, one where it is not (LayOutDock).
+        _dock = new HFlowContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, Alignment = FlowContainer.AlignmentMode.Center };
+        _dock.AddThemeConstantOverride("h_separation", DockGap);
+        _dock.AddThemeConstantOverride("v_separation", 18);
+        _dockPad.AddChild(_dock);
+        _dockWrap.AddChild(_dockPad);
         shell.AddChild(_dockWrap);
 
         _play = MakePrimaryAction("Play", () => PlayRequested?.Invoke());
         _playOnline = MakeSecondaryAction("Play Online", () => PlayOnlineRequested?.Invoke());
+        _playOnline.ThemeTypeVariation = LauncherTheme.TintedButton;
+        _dockIconThemes =
+        [
+            LauncherControls.AddLeadingIcon(_play, LauncherIconKind.Play, () => LauncherTheme.OnAccent),
+            LauncherControls.AddLeadingIcon(_playOnline, LauncherIconKind.Multiplayer, () => LauncherTheme.Accent),
+        ];
         _download = MakePrimaryAction("", () => DownloadRequested?.Invoke(true));
         _useAccount = MakePrimaryAction("Sign in with a Steam account", () => ShowCredentials());
         _useQr = MakeSecondaryAction("Scan a QR code with Steam on another device", () => QrSignInRequested?.Invoke());
@@ -338,6 +359,14 @@ public sealed partial class LauncherView
             .. version, .. mods, .. workshop, .. settings, .. tools, .. cloud, .. backups,
         ];
 
+        // The bars read each other, so they listen once all are here.
+        var scrollBar = _pageScroll.GetVScrollBar();
+        scrollBar.ValueChanged += _ =>
+        {
+            UpdateNavChrome();
+            FlashScrollIndicator();
+        };
+        scrollBar.Changed += UpdateNavChrome;
         root.GetViewport().SizeChanged += FitToScreen;
         FitToScreen();
         Callable.From(FitToScreen).CallDeferred();
@@ -358,7 +387,7 @@ public sealed partial class LauncherView
                 break;
             default:
                 BuildHomeHero(screen);
-                BuildHomeSections(screen.Rows, screen.SteamMultiplayer);
+                BuildHomeSections(screen.Rows);
                 visible.Add(_homeHero);
                 visible.Add(_rows);
                 visible.Add(_play);
@@ -369,10 +398,10 @@ public sealed partial class LauncherView
         if (screen.OfferSignInAgain) visible.Add(_signInAgain);
         if (canGoBack) visible.Add(_back);
 
-        // On Home, the Hero card carries the game title and readiness line, so they are not repeated above it.
+        // Home's own title carries the name and the readiness line, so neither the navigation bar nor the status repeats them.
         bool isHome = screen.Kind == EntryKind.Home;
         string statusText = isHome && !screen.OfferSignInAgain ? "" : screen.Status;
-        Show(isHome ? null : screen.Heading, statusText, form: false, navTitle: isHome ? AppName : screen.Heading, visible: visible.ToArray());
+        Show(isHome ? null : screen.Heading, statusText, form: false, navTitle: screen.Heading, visible: visible.ToArray(), home: isHome);
         if (isHome) _lastDynamicRebuild = () => ShowEntry(screen, canGoBack);
     }
 
@@ -380,27 +409,25 @@ public sealed partial class LauncherView
     {
         _root.Theme = LauncherTheme.Create();
         _backdrop.Color = LauncherTheme.Canvas;
-        _navDivider.Color = LauncherTheme.Separator;
-        _dockDivider.Color = LauncherTheme.Separator;
+        UpdateNavChrome();
         _navTitle.AddThemeColorOverride("font_color", LauncherTheme.Ink);
         _backLabel.AddThemeColorOverride("font_color", LauncherTheme.Accent);
         _backChevron.QueueRedraw();
         _heading.AddThemeColorOverride("font_color", LauncherTheme.Ink);
-        _homeHero.AddThemeStyleboxOverride("panel", LauncherTheme.CardBox(padX: 36, padY: 32));
-        _progressCard.AddThemeStyleboxOverride("panel", LauncherTheme.CardBox(padX: 36, padY: 34));
+        _progressCard.AddThemeStyleboxOverride("panel", LauncherTheme.CardBox());
         _progressText.AddThemeColorOverride("font_color", LauncherTheme.Ink);
-        _percentLabel.AddThemeColorOverride("font_color", LauncherTheme.Accent);
+        _percentLabel.AddThemeColorOverride("font_color", LauncherTheme.InkSecondary);
         _spinner.QueueRedraw();
         _status.AddThemeColorOverride("font_color", LauncherTheme.InkSecondary);
-        _formCard.AddThemeStyleboxOverride("panel", LauncherTheme.CardBox(padX: 32, padY: 32));
+        _formCard.AddThemeStyleboxOverride("panel", LauncherTheme.CardBox(FormPadding, FormPadding));
         _formError.AddThemeColorOverride("font_color", LauncherTheme.DestructiveText);
         _accountField.ApplyTheme();
         _passwordField.ApplyTheme();
         _guardCodeField.ApplyTheme();
         _workshopField.ApplyTheme();
-        _cloudTable.AddThemeStyleboxOverride("panel", LauncherTheme.CardBox(padX: 32, padY: 28));
+        _cloudTable.AddThemeStyleboxOverride("panel", LauncherTheme.CardBox());
         _cloudSame.AddThemeColorOverride("font_color", LauncherTheme.InkSecondary);
-        _workshopSearchCard.AddThemeStyleboxOverride("panel", LauncherTheme.CardBox(padX: 28, padY: 24));
+        foreach (Action apply in _dockIconThemes) apply();
         _climb.ApplyTheme();
         ApplyNoticeStyle(_currentNotice);
         if (!rebuildCurrentScreen || _lastDynamicRebuild is not { } rebuild) return;
@@ -430,52 +457,47 @@ public sealed partial class LauncherView
         ClearChildren(_accountSection);
         string device = LauncherTheme.DeviceNoun();
 
-        var accountCard = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Pass };
-        accountCard.AddThemeStyleboxOverride("panel", LauncherTheme.CardBox(padX: 34, padY: 28));
+        var identity = LauncherControls.Section(null, out var idRows,
+            $"Your sign-in is kept encrypted under a key in this {device}'s Keychain. Your password is not saved.");
+        var idPad = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        foreach (string side in new[] { "margin_left", "margin_top", "margin_right", "margin_bottom" })
+            idPad.AddThemeConstantOverride(side, LauncherTheme.CardPadding);
         var idRow = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        idRow.AddThemeConstantOverride("separation", 26);
-        idRow.AddChild(LauncherIcons.Badge(LauncherIconKind.Account, LauncherTheme.Accent, LauncherTheme.OnAccent, 88, 46));
-        var idText = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
-        idText.AddThemeConstantOverride("separation", 6);
-        idText.AddChild(LauncherTheme.Text(account, LauncherTheme.BodyStrong, LauncherTheme.CardTitleSize, LauncherTheme.Ink));
-        var note = LauncherTheme.Text($"Kept encrypted under a key in this {device}'s Keychain. Password is not saved.", LauncherTheme.Body, LauncherTheme.SmallSize, LauncherTheme.InkSecondary);
-        note.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        idText.AddChild(note);
-        idRow.AddChild(idText);
-        accountCard.AddChild(idRow);
-        _accountSection.AddChild(accountCard);
+        idRow.AddThemeConstantOverride("separation", 30);
+        idRow.AddChild(LauncherIcons.Make(LauncherIconKind.Account, 128, LauncherTheme.InkTertiary));
+        var name = LauncherTheme.Text(account, LauncherTheme.BodyStrong, LauncherTheme.CardTitleSize, LauncherTheme.Ink);
+        name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        idRow.AddChild(name);
+        idPad.AddChild(idRow);
+        idRows.AddChild(idPad);
+        _accountSection.AddChild(identity);
 
-        string? lockSub = lockToken && !tokenLocked ? $"No passcode set on this {device}" : null;
-        var security = LauncherControls.Section("Security", out var secRows, SteamAccount.Describe(lockToken, tokenLocked, device));
-        var lockRow = LauncherControls.MakeToggleRow(
+        var security = LauncherControls.Section(null, out var secRows, SteamAccount.Describe(lockToken, tokenLocked, device));
+        secRows.AddChild(LauncherControls.MakeToggleRow(
             SteamAccount.LockButton(lockToken),
             "Face ID or passcode lock",
-            lockSub,
+            lockToken && !tokenLocked ? $"No passcode set on this {device}" : null,
             lockToken && tokenLocked,
-            LauncherIconKind.Lock,
-            lockToken && tokenLocked ? LauncherTheme.Success : LauncherTheme.NeutralWell,
-            LauncherTheme.OnAccent,
+            LauncherIconKind.FaceId,
             () => TokenLockRequested?.Invoke(),
-            out var lockBtn);
-        secRows.AddChild(lockRow);
+            out var lockBtn));
         _dynamicButtons.Add(lockBtn);
         _accountSection.AddChild(security);
 
-        var actionsGroup = LauncherControls.Section("Account", out var actRows,
-            "Signing in with another account keeps the game and each account's saves separate.");
-        var switchRow = LauncherControls.MakeGroupedRow(
-            "Sign in again", "Switch Steam account", "Sign in with a different account or refresh credentials", null, null,
-            LauncherIconKind.Refresh, LauncherTheme.NeutralWell, LauncherTheme.OnAccent, disclosure: true, destructive: false,
+        var actionsGroup = LauncherControls.Section(null, out var actRows,
+            $"Switching accounts keeps the game, and each account's saves stay separate. Signing out revokes this {device}'s Steam token.");
+        actRows.AddChild(LauncherControls.MakeGroupedRow(
+            "Sign in again", "Switch Steam account", null, null, null,
+            LauncherIconKind.Refresh, null, disclosure: true, destructive: false,
             () => SignInAgainRequested?.Invoke(),
-            out var switchBtn);
-        var signOutRow = LauncherControls.MakeGroupedRow(
-            SignOut.ButtonLabel, "Sign out", $"Revoke this {device}'s Steam token and forget sign-in", null, null,
-            LauncherIconKind.SignOut, LauncherTheme.Destructive, LauncherTheme.OnAccent, disclosure: false, destructive: true,
+            out var switchBtn));
+        actRows.AddChild(LauncherControls.InsetDivider(LauncherControls.IconTextInset));
+        actRows.AddChild(LauncherControls.MakeGroupedRow(
+            SignOut.ButtonLabel, "Sign out", null, null, null,
+            LauncherIconKind.SignOut, null, disclosure: false, destructive: true,
             () => SignOutRequested?.Invoke(),
-            out var signOutBtn);
-        actRows.AddChild(switchRow);
-        actRows.AddChild(LauncherControls.InsetDivider(134));
-        actRows.AddChild(signOutRow);
+            out var signOutBtn));
         _dynamicButtons.Add(switchBtn);
         _dynamicButtons.Add(signOutBtn);
         _accountSection.AddChild(actionsGroup);
@@ -635,15 +657,14 @@ public sealed partial class LauncherView
     {
         _notice.Visible = notice != null;
         if (notice == null) return;
-        Color accent = notice.Succeeded ? LauncherTheme.SuccessText : LauncherTheme.DestructiveText;
-        Color fill = notice.Succeeded ? LauncherTheme.SuccessFill : LauncherTheme.DestructiveFill;
-        _notice.AddThemeStyleboxOverride("panel", LauncherTheme.Box(fill, Colors.Transparent, 0, LauncherTheme.CardRadius, 30, 24));
+        _notice.AddThemeStyleboxOverride("panel", LauncherTheme.CardBox(padY: 32));
         ClearChildren(_noticeIconHost);
-        _noticeIconHost.AddChild(LauncherIcons.Make(notice.Succeeded ? LauncherIconKind.Check : LauncherIconKind.Error, 44, accent, stroke: 4.5f));
+        _noticeIconHost.AddChild(LauncherIcons.Make(notice.Succeeded ? LauncherIconKind.Check : LauncherIconKind.Error, 58,
+            notice.Succeeded ? LauncherTheme.Success : LauncherTheme.Destructive, stroke: 4.5f));
         _noticeTitle.Text = notice.Title;
-        _noticeTitle.AddThemeColorOverride("font_color", accent);
+        _noticeTitle.AddThemeColorOverride("font_color", LauncherTheme.Ink);
         _noticeText.Text = notice.Text;
-        _noticeText.AddThemeColorOverride("font_color", LauncherTheme.Ink);
+        _noticeText.AddThemeColorOverride("font_color", LauncherTheme.InkSecondary);
     }
 
     public void HandleEdgeSwipe(InputEvent @event)
@@ -672,7 +693,8 @@ public sealed partial class LauncherView
         }
     }
 
-    private void Show(string? heading, string status, bool form, string? navTitle = null, Control[]? visible = null, string? logOverride = null, int? preserveScroll = null)
+    private void Show(string? heading, string status, bool form, string? navTitle = null, Control[]? visible = null, string? logOverride = null, int? preserveScroll = null,
+        bool home = false)
     {
         visible ??= [];
         _lastDynamicRebuild = null;
@@ -686,9 +708,11 @@ public sealed partial class LauncherView
         _status.Text = status;
         foreach (Control control in _switchable) control.Visible = Array.IndexOf(visible, control) >= 0;
 
-        _hasLargeTitle = !string.IsNullOrEmpty(heading);
+        _heading.Visible = !string.IsNullOrEmpty(heading);
+        _hasLargeTitle = home || _heading.Visible;
         _compactNavTitle = navTitle ?? AppName;
-        _heading.Visible = _hasLargeTitle;
+        // At rest the title is on the page itself, so the bar names the app only before sign-in and a game, where nothing else does.
+        _restingNavTitle = home || _back.Visible ? "" : AppName;
         _status.Visible = status.Length > 0;
         if (!_qrFrame.Visible) _qr.Texture = null;
 
@@ -697,6 +721,7 @@ public sealed partial class LauncherView
         foreach (Node child in _dock.GetChildren())
             if (child is Control ctrl && ctrl.Visible) { anyDock = true; break; }
         _dockWrap.Visible = !form && anyDock;
+        PadPageBottom();
 
         int effectiveScroll = _themeRefreshScroll ?? preserveScroll ?? 0;
         int targetScroll = effectiveScroll > 0 ? effectiveScroll : 0;
@@ -726,118 +751,107 @@ public sealed partial class LauncherView
 
     private void UpdateNavChrome()
     {
-        bool scrolled = _pageScroll.ScrollVertical > 4;
-        _navDivider.Visible = !_hasLargeTitle || scrolled;
-        if (_hasLargeTitle)
-            _navTitle.Text = _back.Visible ? (_pageScroll.ScrollVertical > 96 ? _compactNavTitle : "") : AppName;
-        else
-            _navTitle.Text = _compactNavTitle;
+        var bar = _pageScroll.GetVScrollBar();
+        _navDivider.Color = bar.Value > 4 ? LauncherTheme.Separator : Colors.Transparent;
+        _dockDivider.Color = bar.Value + bar.Page < bar.MaxValue - 4 ? LauncherTheme.Separator : Colors.Transparent;
+        _navTitle.Text = _hasLargeTitle && _pageScroll.ScrollVertical <= 96 ? _restingNavTitle : _compactNavTitle;
+    }
+
+    /// <summary>Shows the scroll position at the screen's edge while the page moves, as iOS does.</summary>
+    private void FlashScrollIndicator()
+    {
+        if (!_scrollIndicator.IsInsideTree()) return;
+        _indicatorFade?.Kill();
+        _scrollIndicator.Modulate = Colors.White;
+        _scrollIndicator.QueueRedraw();
+        _indicatorFade = _scrollIndicator.CreateTween();
+        _indicatorFade.TweenInterval(0.7);
+        _indicatorFade.TweenProperty(_scrollIndicator, "modulate", Colors.Transparent, 0.25);
+    }
+
+    private void DrawScrollIndicator()
+    {
+        const float width = 8, edge = 10;
+        var bar = _pageScroll.GetVScrollBar();
+        if (bar.MaxValue <= bar.Page) return;
+        float track = _scrollIndicator.Size.Y - edge * 2;
+        float length = MathF.Max(80, track * (float)(bar.Page / bar.MaxValue));
+        float top = edge + (track - length) * (float)Math.Clamp(bar.Value / (bar.MaxValue - bar.Page), 0, 1);
+        _scrollIndicator.DrawStyleBox(LauncherTheme.Box(LauncherTheme.InkTertiary, Colors.Transparent, 0, (int)(width / 2), 0, 0),
+            new Rect2(_scrollIndicator.Size.X - edge - width, top, width, length));
     }
 
     private void BuildHomeHero(EntryScreen screen)
     {
         ClearChildren(_homeHero);
-        var box = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
-        box.AddThemeConstantOverride("separation", 18);
-
-        var title = LauncherTheme.Text(screen.Heading, LauncherTheme.Heading, 70, LauncherTheme.Ink);
+        var title = LauncherTheme.Text(screen.Heading, LauncherTheme.Heading, LauncherTheme.LargeTitleSize, LauncherTheme.Ink);
         title.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        box.AddChild(title);
+        _homeHero.AddChild(title);
 
-        // Pills only for states the player can act on; the rows below show the version and mods otherwise.
-        var pills = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        pills.AddThemeConstantOverride("h_separation", 14);
-        pills.AddThemeConstantOverride("v_separation", 12);
+        var line = new HFlowContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        line.AddThemeConstantOverride("h_separation", 28);
+        line.AddThemeConstantOverride("v_separation", 0);
+        _homeHero.AddChild(line);
 
-        string versionValue = screen.Rows.FirstOrDefault(r => r.Label == EntryScreen.GameVersionRow)?.Value ?? "";
-        if (versionValue == "Update available")
-            pills.AddChild(LauncherControls.Pill(versionValue, LauncherTheme.AccentFill, LauncherTheme.Accent));
+        bool offline = screen.Status.Contains("offline", StringComparison.OrdinalIgnoreCase);
+        var ready = new HBoxContainer { SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, MouseFilter = Control.MouseFilterEnum.Ignore };
+        ready.AddThemeConstantOverride("separation", 12);
+        ready.AddChild(LauncherIcons.Make(offline ? LauncherIconKind.OfflineReady : LauncherIconKind.Check, 48, LauncherTheme.InkSecondary));
+        ready.AddChild(LauncherTheme.Text(offline ? "Offline ready" : "Installed", LauncherTheme.Body, LauncherTheme.SmallSize, LauncherTheme.InkSecondary));
+        line.AddChild(ready);
 
-        string modsValue = screen.Rows.FirstOrDefault(r => r.Label == EntryScreen.ModsRow)?.Value ?? "";
-        if (modsValue.StartsWith("Changes", StringComparison.Ordinal))
-            pills.AddChild(LauncherControls.Pill("Mods pending", LauncherTheme.AccentFill, LauncherTheme.Accent));
-
-        string toolsValue = screen.Rows.FirstOrDefault(r => r.Label == EntryScreen.ToolsRow)?.Value ?? "";
-        if (!string.IsNullOrEmpty(toolsValue))
-            pills.AddChild(LauncherControls.Pill(toolsValue, LauncherTheme.AccentFill, LauncherTheme.Accent));
-
-        if (pills.GetChildCount() > 0) box.AddChild(pills);
-
-        var readyRow = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        readyRow.AddThemeConstantOverride("separation", 14);
-        var dot = new Control { CustomMinimumSize = new Vector2(18, 18), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, MouseFilter = Control.MouseFilterEnum.Ignore };
-        dot.Draw += () => dot.DrawCircle(new(9, 9), 7, LauncherTheme.Success);
-        readyRow.AddChild(dot);
-        string readyText = screen.Status.Contains("offline", StringComparison.OrdinalIgnoreCase)
-            ? $"Installed on this {LauncherTheme.DeviceNoun()} - Ready to play offline"
-            : $"Installed on this {LauncherTheme.DeviceNoun()} - Ready to play";
-        var ready = LauncherTheme.Text(readyText, LauncherTheme.Body, LauncherTheme.SmallSize, LauncherTheme.InkSecondary);
-        ready.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        ready.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        readyRow.AddChild(ready);
-        box.AddChild(readyRow);
-
-        _homeHero.AddChild(box);
+        // A pill only for what the player can act on, and it opens the screen for it.
+        void AddPill(string row, Func<string, string?> label)
+        {
+            if (screen.Rows.FirstOrDefault(r => r.Label == row) is not { } known || label(known.Value) is not { } text) return;
+            line.AddChild(LauncherControls.MakeActionPillButton(text, text, LauncherTheme.AccentFill, LauncherTheme.Accent, icon: null, expandFill: false,
+                () => OpenRow(row), out var button, slim: true));
+            _dynamicButtons.Add(button);
+        }
+        AddPill(EntryScreen.GameVersionRow, value => value == UpdateAvailable ? value : null);
+        AddPill(EntryScreen.ModsRow, value => ModsPending(value) ? "Mods pending" : null);
+        AddPill(EntryScreen.ToolsRow, value => value.Length > 0 ? value : null);
     }
 
-    private void BuildHomeSections(IReadOnlyList<HomeRow> rows, bool? steamMultiplayer)
+    private const string UpdateAvailable = "Update available";
+
+    private static bool ModsPending(string value) => value.StartsWith("Changes", StringComparison.Ordinal);
+
+    private void BuildHomeSections(IReadOnlyList<HomeRow> rows)
     {
         ClearChildren(_rows);
-        if (steamMultiplayer is bool multiplayer) AddSteamMultiplayerChoice(multiplayer);
         var byLabel = rows.ToDictionary(row => row.Label, StringComparer.Ordinal);
-
-        string[] gameGroup = [EntryScreen.GameVersionRow, EntryScreen.CloudSavesRow, EntryScreen.ModsRow];
-        string[] appGroup = [EntryScreen.SettingsRow, EntryScreen.AccountRow, EntryScreen.ToolsRow, EntryScreen.AboutRow];
-
-        AddHomeGroup("Game & saves", gameGroup, byLabel);
-        AddHomeGroup("Account & app", appGroup, byLabel);
+        AddHomeGroup([EntryScreen.GameVersionRow, EntryScreen.CloudSavesRow, EntryScreen.ModsRow], byLabel);
+        AddHomeGroup([EntryScreen.SettingsRow, EntryScreen.AccountRow, EntryScreen.ToolsRow, EntryScreen.AboutRow], byLabel);
     }
 
-    private void AddHomeGroup(string title, string[] labels, Dictionary<string, HomeRow> byLabel)
+    private void AddHomeGroup(string[] labels, Dictionary<string, HomeRow> byLabel)
     {
         var items = labels.Where(byLabel.ContainsKey).Select(label => byLabel[label]).ToList();
         if (items.Count == 0) return;
-        var section = LauncherControls.Section(title, out var container);
+        var section = LauncherControls.Section(null, out var container);
         for (int i = 0; i < items.Count; i++)
         {
-            var row = items[i];
-            if (i > 0) container.AddChild(LauncherControls.InsetDivider(134));
-            var (icon, well, glyph, valColor) = HomeRowStyle(row);
-            string label = row.Label;
-            var rowControl = LauncherControls.MakeGroupedRow(
-                label, label, null, row.Value, valColor, icon, well, glyph, disclosure: true, destructive: false,
-                () => OpenRow(label), out var button);
-            container.AddChild(rowControl);
+            if (i > 0) container.AddChild(LauncherControls.InsetDivider(LauncherControls.IconTextInset));
+            var (label, value) = items[i];
+            bool attention = value == UpdateAvailable || ModsPending(value) || (label == EntryScreen.ToolsRow && value.Length > 0);
+            container.AddChild(LauncherControls.MakeGroupedRow(
+                label, label, null, value, attention ? LauncherTheme.Accent : null, HomeRowIcon(label), attention ? LauncherTheme.Accent : null,
+                disclosure: true, destructive: false, () => OpenRow(label), out var button));
             _dynamicButtons.Add(button);
         }
         _rows.AddChild(section);
     }
 
-    private void AddSteamMultiplayerChoice(bool on)
+    private static LauncherIconKind HomeRowIcon(string label) => label switch
     {
-        var section = LauncherControls.Section(ModSignIn.Heading, out var container);
-        container.AddChild(LauncherControls.MakeToggleRow(ModSignIn.MultiplayerButton, ModSignIn.MultiplayerButton,
-            on ? ModSignIn.MultiplayerOn : ModSignIn.MultiplayerOff, on, LauncherIconKind.Lock,
-            on ? LauncherTheme.Accent : LauncherTheme.Success, LauncherTheme.OnAccent,
-            () => SteamMultiplayerToggled?.Invoke(), out var button));
-        _dynamicButtons.Add(button);
-        _rows.AddChild(section);
-    }
-
-    private static (LauncherIconKind Icon, Color Well, Color Glyph, Color ValueColor) HomeRowStyle(HomeRow row) => row.Label switch
-    {
-        EntryScreen.GameVersionRow => (LauncherIconKind.GameVersion, LauncherTheme.Accent, LauncherTheme.OnAccent,
-            row.Value == "Update available" ? LauncherTheme.Accent : LauncherTheme.InkSecondary),
-        EntryScreen.CloudSavesRow => (LauncherIconKind.Cloud, LauncherTheme.Accent, LauncherTheme.OnAccent, LauncherTheme.InkSecondary),
-        EntryScreen.ModsRow => (LauncherIconKind.Mods,
-            row.Value == "On" ? LauncherTheme.Success : LauncherTheme.NeutralWell,
-            LauncherTheme.OnAccent,
-            row.Value == "On" ? LauncherTheme.SuccessText : row.Value.StartsWith("Changes", StringComparison.Ordinal) ? LauncherTheme.Accent : LauncherTheme.InkSecondary),
-        EntryScreen.AccountRow => (LauncherIconKind.Account, LauncherTheme.NeutralWell, LauncherTheme.OnAccent, LauncherTheme.InkSecondary),
-        EntryScreen.SettingsRow => (LauncherIconKind.Settings, LauncherTheme.NeutralWell, LauncherTheme.OnAccent, LauncherTheme.InkSecondary),
-        EntryScreen.ToolsRow => (LauncherIconKind.Tools, LauncherTheme.NeutralWell, LauncherTheme.OnAccent,
-            row.Value.Length > 0 ? LauncherTheme.Accent : LauncherTheme.InkSecondary),
-        _ => (LauncherIconKind.About, LauncherTheme.NeutralWell, LauncherTheme.OnAccent, LauncherTheme.InkSecondary),
+        EntryScreen.GameVersionRow => LauncherIconKind.GameVersion,
+        EntryScreen.CloudSavesRow => LauncherIconKind.Cloud,
+        EntryScreen.ModsRow => LauncherIconKind.Mods,
+        EntryScreen.AccountRow => LauncherIconKind.Account,
+        EntryScreen.SettingsRow => LauncherIconKind.Settings,
+        EntryScreen.ToolsRow => LauncherIconKind.Tools,
+        _ => LauncherIconKind.About,
     };
 
     private void DrawSteps(SetupStep? current)
@@ -887,12 +901,8 @@ public sealed partial class LauncherView
         if (!GodotObject.IsInstanceValid(_root) || !_root.Visible) return;
         if (_root.GetWindow() is { } hostWindow)
             LauncherOrientation.ApplyLauncherScale(hostWindow);
-        Vector2 canvas = _root.GetViewportRect().Size;
-        Vector2I win = DisplayServer.WindowGetSize();
-        Vector2I screen = DisplayServer.ScreenGetSize();
-        Vector2I window = win.X > 0 && win.Y > 0 ? win : screen;
+        var (canvas, window, scale) = MeasureScreen();
         Rect2I safe = DisplayServer.GetDisplaySafeArea();
-        float scale = window.X > 0 ? canvas.X / window.X : 1;
         bool known = safe.Size.X > 0 && safe.Size.Y > 0 && window.X > 0;
         float top = known ? safe.Position.Y * scale : 0, bottom = known ? (window.Y - safe.End.Y) * scale : 0;
         float left = known ? safe.Position.X * scale : 0, right = known ? (window.X - safe.End.X) * scale : 0;
@@ -900,21 +910,58 @@ public sealed partial class LauncherView
         if (topFraction > 0 && canvas.Y > 0) top = MathF.Max(top, (float)(topFraction * canvas.Y));
         _leftSafeInset = MathF.Max(left, 0f);
         float usable = canvas.X - _leftSafeInset - Math.Max(right, 0f);
-        float side = Math.Max(LauncherTheme.SidePadding, (usable - ContentWidth) / 2);
+        float content = MathF.Min(usable - LauncherTheme.SidePadding * 2, LauncherTheme.MaxContentWidth);
         var margins = (
-            Left: (int)(_leftSafeInset + side),
-            Right: (int)(Math.Max(right, 0) + side),
+            Left: (int)_leftSafeInset,
+            Right: (int)Math.Max(right, 0f),
             Top: (int)(Math.Max(top, 0) + 12),
-            Bottom: (int)(Math.Max(bottom, 0) + 28));
+            Bottom: (int)(Math.Max(bottom, 0) + 28),
+            Side: (int)((usable - content) / 2));
         if (_appliedMargins == margins) return;
         _appliedMargins = margins;
         _frame.AddThemeConstantOverride("margin_left", margins.Left);
         _frame.AddThemeConstantOverride("margin_right", margins.Right);
         _frame.AddThemeConstantOverride("margin_top", margins.Top);
-        _frame.AddThemeConstantOverride("margin_bottom", margins.Bottom);
+        foreach (MarginContainer pad in new[] { _navPad, _pagePad, _dockPad })
+        {
+            pad.AddThemeConstantOverride("margin_left", margins.Side);
+            pad.AddThemeConstantOverride("margin_right", margins.Side);
+        }
+        _bottomInset = margins.Bottom;
+        _dockPad.AddThemeConstantOverride("margin_bottom", _bottomInset);
+        PadPageBottom();
+        LayOutDock(content);
         string debug = SafeAreaCanvas.DebugState() is { } state ? $" | {state}" : "";
-        GD.Print($"Launcher safe area: canvas={canvas.X:0}x{canvas.Y:0} window={win.X}x{win.Y} screen={screen.X}x{screen.Y} safe=({safe.Position.X},{safe.Position.Y},{safe.Size.X},{safe.Size.Y}) topInset={topFraction:0.####} margins=({margins.Left},{margins.Top},{margins.Right},{margins.Bottom}){debug}");
+        GD.Print($"Launcher safe area: canvas={canvas.X:0}x{canvas.Y:0} window={window.X}x{window.Y} safe=({safe.Position.X},{safe.Position.Y},{safe.Size.X},{safe.Size.Y}) topInset={topFraction:0.####} margins=({margins.Left},{margins.Top},{margins.Right},{margins.Bottom}) side={margins.Side}{debug}");
     }
+
+    /// <summary>The canvas, the window in pixels and the canvas units in one pixel, which the icons are drawn for.</summary>
+    private (Vector2 Canvas, Vector2I Window, float Scale) MeasureScreen()
+    {
+        Vector2 canvas = _root.GetViewportRect().Size;
+        Vector2I window = DisplayServer.WindowGetSize();
+        if (window.X <= 0 || window.Y <= 0) window = DisplayServer.ScreenGetSize();
+        float scale = window.X > 0 && canvas.X > 0 ? canvas.X / window.X : 1;
+        LauncherIcons.PixelsPerUnit = 1 / scale;
+        return (canvas, window, scale);
+    }
+
+    /// <summary>Two dock buttons to a row on a wide page, and a lone one at half its width in the middle; one full-width button to a row otherwise.</summary>
+    private void LayOutDock(float content)
+    {
+        bool wide = content >= LauncherTheme.WideContentWidth;
+        // Over half the page, so a second button never fits beside one that stretches.
+        float width = MathF.Floor(wide ? (content - DockGap) / 2 - 1 : content * 0.6f);
+        foreach (Node child in _dock.GetChildren())
+        {
+            if (child is not Button button) continue;
+            button.CustomMinimumSize = new Vector2(width, LauncherTheme.TouchHeight);
+            button.SizeFlagsHorizontal = wide ? Control.SizeFlags.Fill : Control.SizeFlags.ExpandFill;
+        }
+    }
+
+    /// <summary>Without the dock the page runs to the screen's edge, so its end clears the home indicator itself.</summary>
+    private void PadPageBottom() => _pagePad.AddThemeConstantOverride("margin_bottom", 36 + (_dockWrap.Visible ? 0 : _bottomInset));
 
     private void PressAutoTap(List<Button> visible)
     {

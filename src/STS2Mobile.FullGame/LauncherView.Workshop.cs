@@ -6,19 +6,26 @@ using Godot;
 namespace STS2Mobile.FullGame;
 
 /// <summary>One Steam Workshop item in a list: its title and one line about it.</summary>
-public sealed record WorkshopRow(ulong Id, string Title, string Line, bool Problem);
+/// <param name="Problem">The line says why this app cannot download the item.</param>
+/// <param name="Installed">The item is already on this device.</param>
+public sealed record WorkshopRow(ulong Id, string Title, string Line, bool Problem, bool Installed = false);
+
+/// <summary>Which list the Workshop screen shows, in the order of its segments.</summary>
+public enum WorkshopSource
+{
+    Popular,
+    Subscribed,
+    Search,
+}
 
 public sealed partial class LauncherView
 {
     private const string WorkshopHeading = "Steam Workshop";
     private VBoxContainer _workshopSection = null!;
-    private PanelContainer _workshopSearchCard = null!;
+    private static readonly string[] WorkshopSources = ["Popular", "Subscribed", "Search"];
     private LauncherControls.LauncherField _workshopField = null!;
     private LineEdit _workshopQuery = null!;
     private VBoxContainer _workshopResultsHost = null!;
-    private Button _workshopSearch = null!;
-    private Button _workshopPopular = null!;
-    private Button _workshopSubscribed = null!;
     private Button _workshopDownload = null!;
 
     public event Action? WorkshopRequested;
@@ -29,44 +36,16 @@ public sealed partial class LauncherView
     public event Action? WorkshopDownloadRequested;
     public event Action? WorkshopUpdatesRequested;
 
-    private Control[] CreateWorkshopControls(VBoxContainer page, VBoxContainer actions)
+    private Control[] CreateWorkshopControls(VBoxContainer page, Container actions)
     {
         _workshopSection = new VBoxContainer { Visible = false, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        _workshopSection.AddThemeConstantOverride("separation", 24);
+        _workshopSection.AddThemeConstantOverride("separation", 12);
 
-        _workshopSearchCard = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Pass };
-        _workshopSearchCard.AddThemeStyleboxOverride("panel", LauncherTheme.CardBox(padX: 28, padY: 24));
-        var searchBox = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        searchBox.AddThemeConstantOverride("separation", 18);
-
-        _workshopField = new LauncherControls.LauncherField("Search mods, link, or Workshop ID", LineEdit.VirtualKeyboardTypeEnum.Default, secret: false, trimOnPaste: true);
+        _workshopField = new LauncherControls.LauncherField("Mod name, link or Workshop ID", LineEdit.VirtualKeyboardTypeEnum.Default, secret: false,
+            () => LauncherTheme.Surface, leadingIcon: LauncherIconKind.Search);
         _workshopQuery = _workshopField.Input;
         _workshopQuery.TextSubmitted += _ => SubmitWorkshopQuery();
-        searchBox.AddChild(_workshopField.Root);
-
-        var buttonRow = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        buttonRow.AddThemeConstantOverride("separation", 16);
-        _workshopSearch = MakePrimaryAction("Search", SubmitWorkshopQuery);
-        _workshopSearch.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        _workshopSearch.SizeFlagsStretchRatio = 0.85f;
-        _workshopSearch.CustomMinimumSize = new Vector2(0, LauncherTheme.MinTouchTarget);
-        _workshopSearch.AddThemeFontSizeOverride("font_size", LauncherTheme.SmallSize);
-        _workshopPopular = MakeSecondaryAction("Popular", () => WorkshopPopularRequested?.Invoke());
-        _workshopPopular.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        _workshopPopular.SizeFlagsStretchRatio = 0.9f;
-        _workshopPopular.CustomMinimumSize = new Vector2(0, LauncherTheme.MinTouchTarget);
-        _workshopPopular.AddThemeFontSizeOverride("font_size", LauncherTheme.SmallSize);
-        _workshopSubscribed = MakeSecondaryAction("Subscribed", () => WorkshopSubscribedRequested?.Invoke());
-        _workshopSubscribed.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        _workshopSubscribed.SizeFlagsStretchRatio = 1.0f;
-        _workshopSubscribed.CustomMinimumSize = new Vector2(0, LauncherTheme.MinTouchTarget);
-        _workshopSubscribed.AddThemeFontSizeOverride("font_size", LauncherTheme.SmallSize);
-        buttonRow.AddChild(_workshopSearch);
-        buttonRow.AddChild(_workshopPopular);
-        buttonRow.AddChild(_workshopSubscribed);
-        searchBox.AddChild(buttonRow);
-        _workshopSearchCard.AddChild(searchBox);
-        _workshopSection.AddChild(_workshopSearchCard);
+        _workshopSection.AddChild(_workshopField.Root);
 
         _workshopResultsHost = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _workshopResultsHost.AddThemeConstantOverride("separation", 24);
@@ -80,44 +59,42 @@ public sealed partial class LauncherView
         return [_workshopSection, _workshopDownload];
     }
 
-    public void ShowWorkshop(string status, IReadOnlyList<WorkshopRow> rows)
+    /// <param name="status">What the list is, or why it is empty. On the screen only when there are no rows to speak for themselves.</param>
+    /// <param name="source">The list the rows are from, or null before one was asked for.</param>
+    public void ShowWorkshop(string status, IReadOnlyList<WorkshopRow> rows, WorkshopSource? source = null)
     {
         _dynamicButtons.Clear();
         ClearChildren(_workshopResultsHost);
 
-        _dynamicButtons.Add(_workshopSearch);
-        _dynamicButtons.Add(_workshopPopular);
-        _dynamicButtons.Add(_workshopSubscribed);
+        _workshopResultsHost.AddChild(LauncherControls.MakeSegmented(WorkshopSources, source is { } shown ? (int)shown : -1, OpenWorkshopSource, out Button[] segments));
+        _dynamicButtons.AddRange(segments);
 
         if (rows.Count > 0)
         {
-            var group = LauncherControls.Section($"Results ({rows.Count})", out var listRows);
+            var group = LauncherControls.Section(source == WorkshopSource.Search ? $"{rows.Count} {(rows.Count == 1 ? "result" : "results")}" : null, out var listRows,
+                source == WorkshopSource.Subscribed ? "Downloading a mod here does not change your subscriptions." : null);
             for (int i = 0; i < rows.Count; i++)
             {
-                if (i > 0) listRows.AddChild(LauncherControls.InsetDivider(32));
+                if (i > 0) listRows.AddChild(LauncherControls.InsetDivider());
                 var item = rows[i];
                 ulong id = item.Id;
-                bool installed = item.Line.StartsWith("On this ", StringComparison.OrdinalIgnoreCase);
-                var row = LauncherControls.MakeGroupedRow(
-                    item.Title,
-                    item.Title,
-                    item.Line,
-                    installed ? "Installed" : null,
-                    installed ? LauncherTheme.SuccessText : null,
-                    icon: null, iconWell: null, iconGlyph: null,
-                    disclosure: true,
-                    destructive: item.Problem,
-                    () => WorkshopItemRequested?.Invoke(id), out var rowBtn);
-                listRows.AddChild(row);
+                listRows.AddChild(LauncherControls.MakeGroupedRow(
+                    item.Title, item.Title, item.Line,
+                    item.Installed ? "Installed" : item.Problem ? "Unavailable" : null, null,
+                    icon: null, iconTint: null, disclosure: true, destructive: false,
+                    () => WorkshopItemRequested?.Invoke(id), out var rowBtn,
+                    titleColor: item.Problem ? LauncherTheme.InkSecondary : null,
+                    valueIcon: item.Installed ? LauncherIconKind.Check : null));
                 _dynamicButtons.Add(rowBtn);
             }
             _workshopResultsHost.AddChild(group);
         }
+        else _workshopResultsHost.AddChild(LauncherControls.FooterNote(status));
 
         if (!_refreshingTheme)
             GD.Print("Workshop list: ", string.Join("; ", rows.Select(row => row.Id + " = " + row.Title + (row.Problem ? " [" + row.Line + "]" : ""))));
-        Show(null, status, form: false, navTitle: WorkshopHeading, visible: [_workshopSection, _back]);
-        _lastDynamicRebuild = () => ShowWorkshop(status, rows);
+        Show(null, "", form: false, navTitle: WorkshopHeading, visible: [_workshopSection, _back], logOverride: status);
+        _lastDynamicRebuild = () => ShowWorkshop(status, rows, source);
     }
 
     public void ShowWorkshopItem(string title, string details, string? download)
@@ -128,5 +105,20 @@ public sealed partial class LauncherView
         else Show(title, details, form: false, navTitle: "Workshop mod", visible: [_back]);
     }
 
-    private void SubmitWorkshopQuery() => WorkshopSearchRequested?.Invoke(_workshopQuery.Text);
+    private void OpenWorkshopSource(int segment)
+    {
+        switch ((WorkshopSource)segment)
+        {
+            case WorkshopSource.Popular: WorkshopPopularRequested?.Invoke(); break;
+            case WorkshopSource.Subscribed: WorkshopSubscribedRequested?.Invoke(); break;
+            default: SubmitWorkshopQuery(); break;
+        }
+    }
+
+    /// <summary>Searches for the field's text; with none, the field waits for it.</summary>
+    private void SubmitWorkshopQuery()
+    {
+        if (string.IsNullOrWhiteSpace(_workshopQuery.Text)) _workshopQuery.GrabFocus();
+        else WorkshopSearchRequested?.Invoke(_workshopQuery.Text);
+    }
 }

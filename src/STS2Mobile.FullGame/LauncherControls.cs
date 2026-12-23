@@ -7,34 +7,37 @@ namespace STS2Mobile.FullGame;
 
 /// <summary>
 /// The launcher's widgets: the back button, grouped sections, tappable rows with icons and chevrons, toggle switches,
-/// segmented pickers, pills, the spinner, section footers and callout cards.
+/// segmented pickers, pills, input fields, the spinner, section footers and callout cards.
 /// </summary>
 public static class LauncherControls
 {
+    // Row icons share one slot, so every title in a card starts at the same place.
+    private const int IconSlot = 72;
+    private const int IconGap = 28;
+    private const float RowIconSize = 62;
+
+    /// <summary>Divider inset for rows without an icon.</summary>
+    public const int TextInset = LauncherTheme.CardPadding;
+    /// <summary>Divider inset for rows with an icon: the divider starts under the title.</summary>
+    public const int IconTextInset = LauncherTheme.CardPadding + IconSlot + IconGap;
+
+    private static readonly string[] FontColorStates = ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"];
+    private static readonly string[] ButtonStates = ["normal", "hover", "pressed", "hover_pressed", "focus"];
+
     public static VBoxContainer Section(string? title, out VBoxContainer rows, string? footer = null)
     {
         var group = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        group.AddThemeConstantOverride("separation", 14);
+        group.AddThemeConstantOverride("separation", 18);
         if (!string.IsNullOrEmpty(title))
         {
-            var heading = LauncherTheme.Text(title.ToUpperInvariant(), LauncherTheme.BodyStrong, LauncherTheme.CaptionSize, LauncherTheme.InkSecondary);
-            var inset = new MarginContainer();
-            inset.AddThemeConstantOverride("margin_left", 24);
-            inset.AddThemeConstantOverride("margin_right", 24);
-            inset.AddChild(heading);
-            group.AddChild(inset);
+            var heading = LauncherTheme.Text(title, LauncherTheme.BodyStrong, LauncherTheme.SmallSize, LauncherTheme.InkSecondary);
+            heading.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            group.AddChild(Inset(heading));
         }
 
-        var card = new PanelContainer
-        {
-            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-            MouseFilter = Control.MouseFilterEnum.Pass,
-        };
-        card.AddThemeStyleboxOverride("panel", LauncherTheme.Box(LauncherTheme.Surface, Colors.Transparent, 0, LauncherTheme.CardRadius, 0, 0));
         rows = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         rows.AddThemeConstantOverride("separation", 0);
-        card.AddChild(rows);
-        group.AddChild(card);
+        group.AddChild(Card(rows, padX: 0, padY: 0));
 
         if (!string.IsNullOrEmpty(footer))
             group.AddChild(FooterNote(footer));
@@ -42,24 +45,42 @@ public static class LauncherControls
         return group;
     }
 
-    /// <summary>iOS inset section footer: explanatory text beneath a grouped card.</summary>
-    public static MarginContainer FooterNote(string text, Color? color = null)
+    /// <summary>A grouped card around <paramref name="content"/>.</summary>
+    public static PanelContainer Card(Control content, int padX = LauncherTheme.CardPadding, int padY = 36)
     {
-        var note = LauncherTheme.Text(text, LauncherTheme.Body, LauncherTheme.CaptionSize, color ?? LauncherTheme.InkSecondary);
+        var card = new PanelContainer
+        {
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            MouseFilter = Control.MouseFilterEnum.Pass,
+        };
+        card.AddThemeStyleboxOverride("panel", LauncherTheme.CardBox(padX, padY));
+        card.AddChild(content);
+        return card;
+    }
+
+    /// <summary>iOS inset section footer: explanatory text beneath a grouped card.</summary>
+    public static MarginContainer FooterNote(string text)
+    {
+        var note = LauncherTheme.Text(text, LauncherTheme.Body, LauncherTheme.CaptionSize, LauncherTheme.InkSecondary);
         note.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         note.AddThemeConstantOverride("line_spacing", 6);
+        return Inset(note);
+    }
+
+    private static MarginContainer Inset(Control content)
+    {
         var inset = new MarginContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
-        inset.AddThemeConstantOverride("margin_left", 24);
-        inset.AddThemeConstantOverride("margin_right", 24);
-        inset.AddChild(note);
+        inset.AddThemeConstantOverride("margin_left", LauncherTheme.CardPadding);
+        inset.AddThemeConstantOverride("margin_right", LauncherTheme.CardPadding);
+        inset.AddChild(content);
         return inset;
     }
 
-    public static Control InsetDivider(int insetLeft = 36)
+    public static Control InsetDivider(int insetLeft = TextInset, int insetRight = LauncherTheme.CardPadding)
     {
         var wrap = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         wrap.AddThemeConstantOverride("margin_left", insetLeft);
-        wrap.AddThemeConstantOverride("margin_right", 0);
+        wrap.AddThemeConstantOverride("margin_right", insetRight);
         wrap.AddChild(new ColorRect
         {
             Color = LauncherTheme.Hairline,
@@ -77,9 +98,8 @@ public static class LauncherControls
             SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin,
             SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
         };
-        pill.AddThemeStyleboxOverride("panel", LauncherTheme.Box(fill, Colors.Transparent, 0, LauncherTheme.PillRadius, 22, 8));
-        var label = LauncherTheme.Text(text, LauncherTheme.BodyStrong, LauncherTheme.CaptionSize, foreground);
-        pill.AddChild(label);
+        pill.AddThemeStyleboxOverride("panel", LauncherTheme.Box(fill, Colors.Transparent, 0, LauncherTheme.PillRadius, 24, 8));
+        pill.AddChild(LauncherTheme.Text(text, LauncherTheme.BodyStrong, LauncherTheme.CaptionSize, foreground));
         return pill;
     }
 
@@ -88,6 +108,9 @@ public static class LauncherControls
     /// without clipping. The inner <see cref="Button"/> carries <paramref name="buttonName"/> as its <c>Text</c>
     /// so automated simulator taps can find the button by that name.
     /// </summary>
+    /// <param name="iconTint">The icon's color; secondary ink when null, or red on a destructive row.</param>
+    /// <param name="titleColor">The title's color, for a row that is an action rather than a place to go.</param>
+    /// <param name="valueIcon">An icon before the value, in the value's color.</param>
     public static Control MakeGroupedRow(
         string buttonName,
         string title,
@@ -95,126 +118,70 @@ public static class LauncherControls
         string? value,
         Color? valueColor,
         LauncherIconKind? icon,
-        Color? iconWell,
-        Color? iconGlyph,
+        Color? iconTint,
         bool disclosure,
         bool destructive,
         Action onPress,
-        out Button button)
+        out Button button,
+        Color? titleColor = null,
+        LauncherIconKind? valueIcon = null)
     {
-        var container = new PanelContainer
-        {
-            CustomMinimumSize = new Vector2(0, string.IsNullOrEmpty(subtitle) ? LauncherTheme.RowHeight : LauncherTheme.RowHeight + 16),
-            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-            MouseFilter = Control.MouseFilterEnum.Pass,
-        };
-        container.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
-
-        button = new Button
-        {
-            Text = buttonName,
-            ThemeTypeVariation = LauncherTheme.RowButton,
-            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-            SizeFlagsVertical = Control.SizeFlags.ExpandFill,
-            MouseFilter = Control.MouseFilterEnum.Pass,
-            FocusMode = Control.FocusModeEnum.None,
-        };
-        button.Pressed += () =>
+        Color ink = destructive ? LauncherTheme.DestructiveText : titleColor ?? LauncherTheme.Ink;
+        Color tint = iconTint ?? (destructive ? LauncherTheme.DestructiveText : LauncherTheme.InkSecondary);
+        Control row = MakeRow(buttonName, title, ink, subtitle, icon, tint, () =>
         {
             DeviceHaptics.LightTap();
             onPress();
-        };
-        container.AddChild(button);
-
-        var margin = new MarginContainer
-        {
-            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-            SizeFlagsVertical = Control.SizeFlags.ExpandFill,
-            MouseFilter = Control.MouseFilterEnum.Ignore,
-        };
-        margin.AddThemeConstantOverride("margin_left", 32);
-        margin.AddThemeConstantOverride("margin_right", 28);
-        margin.AddThemeConstantOverride("margin_top", 22);
-        margin.AddThemeConstantOverride("margin_bottom", 22);
-
-        var content = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        content.AddThemeConstantOverride("separation", 26);
-
-        if (icon is { } kind)
-            content.AddChild(LauncherIcons.Badge(kind, iconWell ?? LauncherTheme.NeutralWell, iconGlyph ?? LauncherTheme.OnAccent));
-
-        var labels = new VBoxContainer
-        {
-            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-            SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
-            MouseFilter = Control.MouseFilterEnum.Ignore,
-        };
-        labels.AddThemeConstantOverride("separation", 6);
-        var titleLabel = LauncherTheme.Text(title, LauncherTheme.BodyStrong, LauncherTheme.RowTitleSize, destructive ? LauncherTheme.DestructiveText : LauncherTheme.Ink);
-        titleLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        labels.AddChild(titleLabel);
-        if (!string.IsNullOrEmpty(subtitle))
-        {
-            var sub = LauncherTheme.Text(subtitle, LauncherTheme.Body, LauncherTheme.CaptionSize, LauncherTheme.InkSecondary);
-            sub.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-            sub.AddThemeConstantOverride("line_spacing", 4);
-            labels.AddChild(sub);
-        }
-        content.AddChild(labels);
+        }, out HBoxContainer content, out button);
 
         if (!string.IsNullOrEmpty(value))
         {
-            var val = LauncherTheme.Text(value, LauncherTheme.Figures, LauncherTheme.SmallSize, valueColor ?? LauncherTheme.InkSecondary);
-            val.HorizontalAlignment = HorizontalAlignment.Right;
-            val.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-            content.AddChild(val);
+            Color color = valueColor ?? LauncherTheme.InkSecondary;
+            var trailing = new HBoxContainer { SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, MouseFilter = Control.MouseFilterEnum.Ignore };
+            trailing.AddThemeConstantOverride("separation", 10);
+            if (valueIcon is { } mark) trailing.AddChild(LauncherIcons.Make(mark, 44, color));
+            var label = LauncherTheme.Text(value, LauncherTheme.Body, LauncherTheme.BodySize, color);
+            label.HorizontalAlignment = HorizontalAlignment.Right;
+            trailing.AddChild(label);
+            content.AddChild(trailing);
         }
-
         if (disclosure)
-            content.AddChild(LauncherIcons.Make(LauncherIconKind.DisclosureChevron, 34, LauncherTheme.InkTertiary, stroke: 4.0f));
-
-        margin.AddChild(content);
-        container.AddChild(margin);
-        return container;
+            content.AddChild(LauncherIcons.Make(LauncherIconKind.DisclosureChevron, 38, LauncherTheme.InkTertiary, stroke: 4.0f));
+        return row;
     }
 
-    /// <summary>
-    /// Builds an iOS Settings-style toggle switch row that auto-sizes to wrapped text.
-    /// </summary>
+    /// <summary>Builds an iOS Settings-style toggle switch row that auto-sizes to wrapped text.</summary>
     public static Control MakeToggleRow(
         string buttonName,
         string title,
         string? subtitle,
         bool isOn,
         LauncherIconKind? icon,
-        Color? iconWell,
-        Color? iconGlyph,
         Action onToggle,
         out Button button)
     {
-        var container = new PanelContainer
-        {
-            CustomMinimumSize = new Vector2(0, string.IsNullOrEmpty(subtitle) ? LauncherTheme.RowHeight : LauncherTheme.RowHeight + 16),
-            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-            MouseFilter = Control.MouseFilterEnum.Pass,
-        };
-        container.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
-
-        button = new Button
-        {
-            Text = buttonName,
-            ThemeTypeVariation = LauncherTheme.RowButton,
-            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-            SizeFlagsVertical = Control.SizeFlags.ExpandFill,
-            MouseFilter = Control.MouseFilterEnum.Pass,
-            FocusMode = Control.FocusModeEnum.None,
-        };
-        button.Pressed += () =>
+        Control row = MakeRow(buttonName, title, LauncherTheme.Ink, subtitle, icon, LauncherTheme.InkSecondary, () =>
         {
             DeviceHaptics.Selection();
             onToggle();
+        }, out HBoxContainer content, out button);
+        content.AddChild(MakeSwitchVisual(isOn));
+        return row;
+    }
+
+    private static PanelContainer MakeRow(string buttonName, string title, Color titleColor, string? subtitle, LauncherIconKind? icon, Color iconTint,
+        Action pressed, out HBoxContainer content, out Button button)
+    {
+        var row = new PanelContainer
+        {
+            CustomMinimumSize = new Vector2(0, LauncherTheme.RowHeight),
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            MouseFilter = Control.MouseFilterEnum.Pass,
         };
-        container.AddChild(button);
+        row.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
+
+        button = MakeHitArea(buttonName, pressed);
+        row.AddChild(button);
 
         var margin = new MarginContainer
         {
@@ -222,16 +189,20 @@ public static class LauncherControls
             SizeFlagsVertical = Control.SizeFlags.ExpandFill,
             MouseFilter = Control.MouseFilterEnum.Ignore,
         };
-        margin.AddThemeConstantOverride("margin_left", 32);
-        margin.AddThemeConstantOverride("margin_right", 32);
-        margin.AddThemeConstantOverride("margin_top", 22);
-        margin.AddThemeConstantOverride("margin_bottom", 22);
+        margin.AddThemeConstantOverride("margin_left", LauncherTheme.CardPadding);
+        margin.AddThemeConstantOverride("margin_right", LauncherTheme.CardPadding);
+        margin.AddThemeConstantOverride("margin_top", 26);
+        margin.AddThemeConstantOverride("margin_bottom", 26);
 
-        var content = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        content.AddThemeConstantOverride("separation", 26);
+        content = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        content.AddThemeConstantOverride("separation", IconGap);
 
         if (icon is { } kind)
-            content.AddChild(LauncherIcons.Badge(kind, iconWell ?? LauncherTheme.NeutralWell, iconGlyph ?? LauncherTheme.OnAccent));
+        {
+            var slot = new CenterContainer { CustomMinimumSize = new Vector2(IconSlot, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
+            slot.AddChild(LauncherIcons.Make(kind, RowIconSize, iconTint));
+            content.AddChild(slot);
+        }
 
         var labels = new VBoxContainer
         {
@@ -240,7 +211,7 @@ public static class LauncherControls
             MouseFilter = Control.MouseFilterEnum.Ignore,
         };
         labels.AddThemeConstantOverride("separation", 6);
-        var titleLabel = LauncherTheme.Text(title, LauncherTheme.BodyStrong, LauncherTheme.RowTitleSize, LauncherTheme.Ink);
+        var titleLabel = LauncherTheme.Text(title, LauncherTheme.Body, LauncherTheme.RowTitleSize, titleColor);
         titleLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         labels.AddChild(titleLabel);
         if (!string.IsNullOrEmpty(subtitle))
@@ -251,34 +222,45 @@ public static class LauncherControls
             labels.AddChild(sub);
         }
         content.AddChild(labels);
-        content.AddChild(MakeSwitchVisual(isOn));
 
         margin.AddChild(content);
-        container.AddChild(margin);
-        return container;
+        row.AddChild(margin);
+        return row;
     }
 
+    /// <summary>A button with no look of its own except the pressed fill, under the labels and icons that show what it does.</summary>
+    private static Button MakeHitArea(string text, Action pressed)
+    {
+        var button = new Button
+        {
+            Text = text,
+            ThemeTypeVariation = LauncherTheme.RowButton,
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            SizeFlagsVertical = Control.SizeFlags.ExpandFill,
+            MouseFilter = Control.MouseFilterEnum.Pass,
+            FocusMode = Control.FocusModeEnum.None,
+        };
+        button.Pressed += pressed;
+        return button;
+    }
+
+    /// <summary>The iOS switch: a capsule thumb in a capsule track.</summary>
     public static Control MakeSwitchVisual(bool isOn)
     {
-        const float w = 128, h = 76;
+        const float w = 160, h = 72, gap = 5, thumbW = 98;
         var visual = new Control
         {
             CustomMinimumSize = new Vector2(w, h),
+            SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter,
             SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
             MouseFilter = Control.MouseFilterEnum.Ignore,
         };
         visual.Draw += () =>
         {
-            float radius = h / 2f;
             Color track = isOn ? LauncherTheme.Success : LauncherTheme.SwitchOffTrack;
-            visual.DrawCircle(new(radius, radius), radius, track);
-            visual.DrawCircle(new(w - radius, radius), radius, track);
-            visual.DrawRect(new Rect2(radius, 0, w - h, h), track, true);
-            float thumbR = radius - 7f;
-            float thumbX = isOn ? w - radius : radius;
-            if (!LauncherTheme.IsDark)
-                visual.DrawCircle(new(thumbX, radius + 1.5f), thumbR + 1.0f, new Color(0, 0, 0, 0.10f));
-            visual.DrawCircle(new(thumbX, radius), thumbR, LauncherTheme.OnAccent);
+            visual.DrawStyleBox(LauncherTheme.Box(track, Colors.Transparent, 0, (int)(h / 2), 0, 0), new Rect2(0, 0, w, h));
+            visual.DrawStyleBox(LauncherTheme.Box(LauncherTheme.OnAccent, Colors.Transparent, 0, (int)(h / 2 - gap), 0, 0),
+                new Rect2(isOn ? w - gap - thumbW : gap, gap, thumbW, h - gap * 2));
         };
         return visual;
     }
@@ -292,17 +274,23 @@ public static class LauncherControls
         return track;
     }
 
-    /// <summary>Segmented picker in the iOS style; four or more labels use the smaller font.</summary>
+    /// <summary>
+    /// Segmented picker in the iOS style; four or more labels use the smaller font. The track is drawn slimmer than its 44 pt touch area.
+    /// </summary>
+    /// <param name="selectedIndex">The chosen segment, or -1 for none.</param>
     public static PanelContainer MakeSegmented(IReadOnlyList<string> labels, int selectedIndex, Action<int> onSelect, out Button[] buttons)
     {
         var track = new PanelContainer
         {
             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
             MouseFilter = Control.MouseFilterEnum.Pass,
         };
-        track.AddThemeStyleboxOverride("panel", LauncherTheme.Box(LauncherTheme.SurfaceElevated, Colors.Transparent, 0, 22, 6, 6));
+        var trackBox = LauncherTheme.Box(LauncherTheme.SurfaceElevated, Colors.Transparent, 0, 50, 6, 0);
+        trackBox.ExpandMarginTop = trackBox.ExpandMarginBottom = -SegmentSlack;
+        track.AddThemeStyleboxOverride("panel", trackBox);
         var row = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        row.AddThemeConstantOverride("separation", 6);
+        row.AddThemeConstantOverride("separation", 4);
 
         int fontSize = labels.Count >= 4 ? LauncherTheme.CaptionSize : LauncherTheme.SmallSize;
         buttons = new Button[labels.Count];
@@ -320,6 +308,8 @@ public static class LauncherControls
         return track;
     }
 
+    private const int SegmentSlack = 14;
+
     private static Button MakeSegmentButton(string text, bool active, int fontSize, Action pressed)
     {
         var button = new Button
@@ -332,87 +322,111 @@ public static class LauncherControls
             TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
             ClipText = true,
         };
-        StyleBox style = active
-            ? LauncherTheme.Box(LauncherTheme.SegmentActiveFill, Colors.Transparent, 0, 16, 12, 10)
-            : new StyleBoxEmpty();
-        foreach (string state in new[] { "normal", "hover", "pressed", "hover_pressed", "focus" })
+        StyleBox style = new StyleBoxEmpty();
+        if (active)
+        {
+            var thumb = LauncherTheme.Box(LauncherTheme.SegmentActiveFill, Colors.Transparent, 0, 44, 12, 10);
+            thumb.ExpandMarginTop = thumb.ExpandMarginBottom = -(SegmentSlack + 6);
+            style = thumb;
+        }
+        foreach (string state in ButtonStates)
             button.AddThemeStyleboxOverride(state, style);
-        Color color = active ? LauncherTheme.Ink : LauncherTheme.InkSecondary;
-        foreach (string state in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color" })
-            button.AddThemeColorOverride(state, color);
+        SetFontColor(button, active ? LauncherTheme.Ink : LauncherTheme.InkSecondary);
         button.AddThemeFontOverride("font", active ? LauncherTheme.BodyStrong : LauncherTheme.Body);
         button.AddThemeFontSizeOverride("font_size", fontSize);
         button.Pressed += pressed;
         return button;
     }
 
+    private static void SetFontColor(Button button, Color color)
+    {
+        foreach (string state in FontColorStates)
+            button.AddThemeColorOverride(state, color);
+    }
+
     public static Control MakeBackButton(Action pressed, out Button button, out Label label, out Control chevron)
     {
-        button = new Button
-        {
-            Text = "Back",
-            ThemeTypeVariation = LauncherTheme.RowButton,
-            CustomMinimumSize = new Vector2(220, LauncherTheme.MinTouchTarget),
-            MouseFilter = Control.MouseFilterEnum.Pass,
-            FocusMode = Control.FocusModeEnum.None,
-        };
-        button.Pressed += () =>
+        button = MakeHitArea("Back", () =>
         {
             DeviceHaptics.LightTap();
             pressed();
-        };
+        });
+        button.CustomMinimumSize = new Vector2(220, LauncherTheme.MinTouchTarget);
+        button.AddThemeStyleboxOverride("pressed", new StyleBoxEmpty());
+        button.AddThemeStyleboxOverride("hover_pressed", new StyleBoxEmpty());
         var box = new HBoxContainer
         {
             AnchorRight = 1,
             AnchorBottom = 1,
             MouseFilter = Control.MouseFilterEnum.Ignore,
         };
-        box.AddThemeConstantOverride("separation", 8);
-        chevron = LauncherIcons.Make(LauncherIconKind.BackChevron, 42, () => LauncherTheme.Accent, stroke: 4.8f);
+        box.AddThemeConstantOverride("separation", 6);
+        chevron = LauncherIcons.Make(LauncherIconKind.BackChevron, 58, () => LauncherTheme.Accent, stroke: 4.8f);
         box.AddChild(chevron);
-        label = LauncherTheme.Text("Back", LauncherTheme.BodyStrong, LauncherTheme.NavTitleSize, LauncherTheme.Accent);
+        label = LauncherTheme.Text("Back", LauncherTheme.Body, LauncherTheme.NavTitleSize, LauncherTheme.Accent);
         label.VerticalAlignment = VerticalAlignment.Center;
         box.AddChild(label);
         button.AddChild(box);
         return button;
     }
 
-    /// <summary>A callout card with an icon, a bold title and wrapped body text.</summary>
-    public static PanelContainer MakeCalloutCard(string title, string body, LauncherIconKind icon, Color fill, Color accent)
+    /// <summary>
+    /// Puts an icon and the button's own text over a dock button, centered together, which the engine's button cannot do. The button keeps
+    /// its <c>Text</c> for automated taps.
+    /// </summary>
+    /// <returns>Colors the icon and text again after a theme change.</returns>
+    public static Action AddLeadingIcon(Button button, LauncherIconKind icon, Func<Color> color)
     {
-        var card = new PanelContainer
+        SetFontColor(button, Colors.Transparent);
+        var row = new HBoxContainer
         {
-            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-            MouseFilter = Control.MouseFilterEnum.Pass,
+            AnchorRight = 1,
+            AnchorBottom = 1,
+            Alignment = BoxContainer.AlignmentMode.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
         };
-        card.AddThemeStyleboxOverride("panel", LauncherTheme.Box(fill, Colors.Transparent, 0, LauncherTheme.CardRadius, 30, 22));
-        var row = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
-        row.AddThemeConstantOverride("separation", 20);
+        row.AddThemeConstantOverride("separation", 18);
+        Control glyph = LauncherIcons.Make(icon, 54, color);
+        row.AddChild(glyph);
+        var label = LauncherTheme.Text(button.Text, LauncherTheme.BodyStrong, LauncherTheme.ButtonSize, color());
+        label.VerticalAlignment = VerticalAlignment.Center;
+        row.AddChild(label);
+        button.AddChild(row);
+        return () =>
+        {
+            glyph.QueueRedraw();
+            label.AddThemeColorOverride("font_color", color());
+        };
+    }
 
-        var iconWrap = new MarginContainer { SizeFlagsVertical = Control.SizeFlags.ShrinkBegin, MouseFilter = Control.MouseFilterEnum.Ignore };
-        iconWrap.AddThemeConstantOverride("margin_top", 4);
-        iconWrap.AddChild(LauncherIcons.Make(icon, 42, accent, stroke: 4.2f));
-        row.AddChild(iconWrap);
+    /// <summary>A callout card with a tinted icon, a bold title and wrapped body text.</summary>
+    public static PanelContainer MakeCalloutCard(string title, string body, LauncherIconKind icon, Color tint)
+    {
+        var row = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
+        row.AddThemeConstantOverride("separation", 24);
+
+        Control mark = LauncherIcons.Make(icon, 58, tint, stroke: 4.2f);
+        mark.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
+        row.AddChild(mark);
 
         var lines = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
         lines.AddThemeConstantOverride("separation", 6);
-        var titleLbl = LauncherTheme.Text(title, LauncherTheme.BodyStrong, LauncherTheme.BodySize, accent);
-        titleLbl.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        lines.AddChild(titleLbl);
-        var bodyLbl = LauncherTheme.Text(body, LauncherTheme.Body, LauncherTheme.SmallSize, LauncherTheme.Ink);
-        bodyLbl.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        bodyLbl.AddThemeConstantOverride("line_spacing", 6);
-        lines.AddChild(bodyLbl);
-
+        var titleLabel = LauncherTheme.Text(title, LauncherTheme.BodyStrong, LauncherTheme.RowTitleSize, LauncherTheme.Ink);
+        titleLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        lines.AddChild(titleLabel);
+        var bodyLabel = LauncherTheme.Text(body, LauncherTheme.Body, LauncherTheme.SmallSize, LauncherTheme.InkSecondary);
+        bodyLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        bodyLabel.AddThemeConstantOverride("line_spacing", 6);
+        lines.AddChild(bodyLabel);
         row.AddChild(lines);
-        card.AddChild(row);
-        return card;
+        return Card(row, padY: 32);
     }
 
     /// <summary>
-    /// Builds a >= 44 pt borderless action pill button whose visible display label (and optional icon) can differ from
+    /// Builds a >= 44 pt action pill button whose visible display label (and optional icon) can differ from
     /// <paramref name="autoTapLabel"/> so automated simulator taps stay stable while players see display names.
     /// </summary>
+    /// <param name="slim">Draws the pill at a status badge's height inside the full touch area.</param>
     public static Control MakeActionPillButton(
         string autoTapLabel,
         string displayLabel,
@@ -420,43 +434,35 @@ public static class LauncherControls
         Color foreground,
         LauncherIconKind? icon,
         bool expandFill,
-        bool warningHaptic,
         Action pressed,
-        out Button button)
+        out Button button,
+        bool slim = false)
     {
         var container = new PanelContainer
         {
             CustomMinimumSize = new Vector2(LauncherTheme.MinTouchTarget, LauncherTheme.MinTouchTarget),
-            SizeFlagsHorizontal = expandFill ? Control.SizeFlags.ExpandFill : Control.SizeFlags.ShrinkEnd,
+            SizeFlagsHorizontal = expandFill ? Control.SizeFlags.ExpandFill : Control.SizeFlags.ShrinkBegin,
             MouseFilter = Control.MouseFilterEnum.Pass,
         };
         container.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
 
-        button = new Button
+        button = MakeHitArea(autoTapLabel, () =>
         {
-            Text = autoTapLabel,
-            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-            SizeFlagsVertical = Control.SizeFlags.ExpandFill,
-            CustomMinimumSize = new Vector2(LauncherTheme.MinTouchTarget, LauncherTheme.MinTouchTarget),
-            MouseFilter = Control.MouseFilterEnum.Pass,
-            FocusMode = Control.FocusModeEnum.None,
-        };
-        var normal = LauncherTheme.Box(fill, Colors.Transparent, 0, 24, 0, 0);
-        var active = LauncherTheme.Box(fill.Lerp(foreground, 0.20f), Colors.Transparent, 0, 24, 0, 0);
+            DeviceHaptics.LightTap();
+            pressed();
+        });
+        StyleBoxFlat Shape(Color color)
+        {
+            var box = LauncherTheme.Box(color, Colors.Transparent, 0, LauncherTheme.ButtonRadius, 0, 0);
+            if (slim) box.ExpandMarginTop = box.ExpandMarginBottom = -26;
+            return box;
+        }
+        var normal = Shape(fill);
+        var active = Shape(fill.Lerp(foreground, 0.20f));
         button.AddThemeStyleboxOverride("normal", normal);
         button.AddThemeStyleboxOverride("hover", normal);
         button.AddThemeStyleboxOverride("pressed", active);
         button.AddThemeStyleboxOverride("hover_pressed", active);
-        button.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
-        foreach (string state in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color" })
-            button.AddThemeColorOverride(state, Colors.Transparent);
-        button.AddThemeFontSizeOverride("font_size", 1);
-        button.Pressed += () =>
-        {
-            if (warningHaptic) DeviceHaptics.Warning();
-            else DeviceHaptics.LightTap();
-            pressed();
-        };
         container.AddChild(button);
 
         var pad = new MarginContainer
@@ -465,8 +471,8 @@ public static class LauncherControls
             SizeFlagsVertical = Control.SizeFlags.ExpandFill,
             MouseFilter = Control.MouseFilterEnum.Ignore,
         };
-        pad.AddThemeConstantOverride("margin_left", 28);
-        pad.AddThemeConstantOverride("margin_right", 28);
+        pad.AddThemeConstantOverride("margin_left", 32);
+        pad.AddThemeConstantOverride("margin_right", 32);
         pad.AddThemeConstantOverride("margin_top", 18);
         pad.AddThemeConstantOverride("margin_bottom", 18);
 
@@ -479,9 +485,9 @@ public static class LauncherControls
         };
         row.AddThemeConstantOverride("separation", 14);
         if (icon is { } kind)
-            row.AddChild(LauncherIcons.Make(kind, 36, foreground, stroke: 4.0f));
+            row.AddChild(LauncherIcons.Make(kind, 46, foreground, stroke: 4.0f));
 
-        var label = LauncherTheme.Text(displayLabel, LauncherTheme.BodyStrong, LauncherTheme.SmallSize, foreground);
+        var label = LauncherTheme.Text(displayLabel, LauncherTheme.BodyStrong, slim ? LauncherTheme.CaptionSize : LauncherTheme.SmallSize, foreground);
         label.HorizontalAlignment = HorizontalAlignment.Center;
         label.VerticalAlignment = VerticalAlignment.Center;
         if (expandFill)
@@ -496,39 +502,127 @@ public static class LauncherControls
         return container;
     }
 
+    /// <summary>A >= 44 pt button that is only an icon.</summary>
+    public static Button MakeIconButton(string autoTapLabel, LauncherIconKind icon, float size, Color tint, Action pressed)
+    {
+        Button button = MakeHitArea(autoTapLabel, pressed);
+        button.CustomMinimumSize = new Vector2(LauncherTheme.MinTouchTarget, LauncherTheme.MinTouchTarget);
+        button.SizeFlagsHorizontal = Control.SizeFlags.ShrinkEnd;
+        button.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        AddCentered(button, LauncherIcons.Make(icon, size, tint));
+        return button;
+    }
+
+    /// <summary>A >= 44 pt button that is only a switch.</summary>
+    public static Button MakeSwitchButton(string autoTapLabel, bool isOn, Action toggled)
+    {
+        Button button = MakeHitArea(autoTapLabel, () =>
+        {
+            DeviceHaptics.Selection();
+            toggled();
+        });
+        Control visual = MakeSwitchVisual(isOn);
+        button.CustomMinimumSize = new Vector2(visual.CustomMinimumSize.X, LauncherTheme.MinTouchTarget);
+        button.SizeFlagsHorizontal = Control.SizeFlags.ShrinkEnd;
+        button.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        AddCentered(button, visual);
+        return button;
+    }
+
+    private static void AddCentered(Button button, Control content)
+    {
+        var center = new CenterContainer { AnchorRight = 1, AnchorBottom = 1, MouseFilter = Control.MouseFilterEnum.Ignore };
+        center.AddChild(content);
+        button.AddChild(center);
+    }
+
+    /// <summary>A "Details" button that shows and hides <paramref name="details"/> under it, in place.</summary>
+    public static Control MakeDetails(Control details, bool open, Action<bool> toggled, out Button button)
+    {
+        const string name = "Details";
+        var stack = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        stack.AddThemeConstantOverride("separation", 0);
+
+        Control? chevron = null;
+        var row = new HBoxContainer { AnchorRight = 1, AnchorBottom = 1, MouseFilter = Control.MouseFilterEnum.Ignore };
+        row.AddThemeConstantOverride("separation", 10);
+        var label = LauncherTheme.Text(name, LauncherTheme.Body, LauncherTheme.SmallSize, LauncherTheme.Accent);
+        label.VerticalAlignment = VerticalAlignment.Center;
+        row.AddChild(label);
+
+        void ShowState(bool shown)
+        {
+            details.Visible = shown;
+            if (chevron != null)
+            {
+                row.RemoveChild(chevron);
+                chevron.QueueFree();
+            }
+            chevron = LauncherIcons.Make(shown ? LauncherIconKind.CollapseChevron : LauncherIconKind.ExpandChevron, 34, LauncherTheme.Accent, stroke: 4.0f);
+            row.AddChild(chevron);
+        }
+        button = MakeHitArea(name, () =>
+        {
+            DeviceHaptics.Selection();
+            ShowState(!details.Visible);
+            toggled(details.Visible);
+        });
+        button.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
+        button.CustomMinimumSize = new Vector2(240, LauncherTheme.MinTouchTarget);
+        button.AddThemeStyleboxOverride("pressed", new StyleBoxEmpty());
+        button.AddThemeStyleboxOverride("hover_pressed", new StyleBoxEmpty());
+        ShowState(open);
+        button.AddChild(row);
+        stack.AddChild(button);
+        stack.AddChild(details);
+        return stack;
+    }
+
     /// <summary>
-    /// Form input row pairing a <see cref="LineEdit"/> with >= 44 pt Clear, optional Show/Hide password toggle,
-    /// and explicit touch Paste controls.
+    /// A form field: one rounded box around a <see cref="LineEdit"/> and its >= 44 pt buttons. Paste shows while it is empty and Clear once
+    /// it is not; a password also has Show/Hide.
     /// </summary>
     public sealed class LauncherField
     {
         private readonly bool _secret;
         private readonly bool _trimOnPaste;
-        private readonly Control _clearControl;
+        private readonly Func<Color> _fill;
+        private readonly Control? _leadingIcon;
         private readonly Button _clearButton;
-        private readonly Control _clearIcon;
         private readonly Button? _secretButton;
-        private readonly Control? _secretIconHost;
         private readonly Button _pasteButton;
 
-        public HBoxContainer Root { get; }
+        public PanelContainer Root { get; }
         public LineEdit Input { get; }
         public event Action? Changed;
 
-        public LauncherField(string placeholder, LineEdit.VirtualKeyboardTypeEnum keyboard, bool secret, bool trimOnPaste = true)
+        /// <param name="fill">The box's color, against what the field sits on.</param>
+        public LauncherField(string placeholder, LineEdit.VirtualKeyboardTypeEnum keyboard, bool secret, Func<Color> fill, bool trimOnPaste = true, LauncherIconKind? leadingIcon = null)
         {
             _secret = secret;
             _trimOnPaste = trimOnPaste;
+            _fill = fill;
 
-            Root = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-            Root.AddThemeConstantOverride("separation", 10);
+            Root = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Pass };
+            var row = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+            row.AddThemeConstantOverride("separation", 0);
+            Root.AddChild(row);
+
+            if (leadingIcon is { } kind)
+            {
+                var slot = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+                slot.AddThemeConstantOverride("margin_right", 20);
+                _leadingIcon = LauncherIcons.Make(kind, 50, () => LauncherTheme.InkTertiary, stroke: 4.0f);
+                slot.AddChild(_leadingIcon);
+                row.AddChild(slot);
+            }
 
             Input = new LineEdit
             {
                 PlaceholderText = placeholder,
                 Secret = secret,
                 VirtualKeyboardType = keyboard,
-                CustomMinimumSize = new Vector2(0, LauncherTheme.TouchHeight),
+                CustomMinimumSize = new Vector2(0, LauncherTheme.MinTouchTarget),
                 SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
                 MouseFilter = Control.MouseFilterEnum.Pass,
                 ContextMenuEnabled = false,
@@ -538,45 +632,42 @@ public static class LauncherControls
                 SyncAccessories();
                 Changed?.Invoke();
             };
-            Root.AddChild(Input);
+            Input.FocusEntered += ApplyBox;
+            Input.FocusExited += ApplyBox;
+            row.AddChild(Input);
 
-            var (clearControl, clearButton, _, clearIcon) = MakeToggleIconButton(
-                LauncherIconKind.Clear, () => LauncherTheme.InkSecondary, () =>
-                {
-                    DeviceHaptics.LightTap();
-                    Input.Text = "";
-                    SyncAccessories();
-                    Input.GrabFocus();
-                    Changed?.Invoke();
-                });
-            _clearControl = clearControl;
-            _clearButton = clearButton;
-            _clearIcon = clearIcon;
-            _clearControl.Visible = false;
-            Root.AddChild(_clearControl);
+            _clearButton = MakeAccessory("", () =>
+            {
+                DeviceHaptics.LightTap();
+                Input.Text = "";
+                SyncAccessories();
+                Input.GrabFocus();
+                Changed?.Invoke();
+            });
+            row.AddChild(_clearButton);
 
             if (secret)
             {
-                var (toggleControl, toggleButton, iconHost, _) = MakeToggleIconButton(
-                    LauncherIconKind.Eye, () => LauncherTheme.InkSecondary, ToggleSecret);
-                _secretButton = toggleButton;
-                _secretIconHost = iconHost;
-                Root.AddChild(toggleControl);
+                _secretButton = MakeAccessory("", ToggleSecret);
+                row.AddChild(_secretButton);
             }
 
-            _pasteButton = MakeAccessoryTextButton("Paste", PasteFromClipboard);
-            Root.AddChild(_pasteButton);
+            _pasteButton = MakeAccessory("Paste", PasteFromClipboard);
+            _pasteButton.AddThemeFontOverride("font", LauncherTheme.Body);
+            _pasteButton.AddThemeFontSizeOverride("font_size", LauncherTheme.BodySize);
+            row.AddChild(_pasteButton);
+
+            ApplyTheme();
+            SyncAccessories();
         }
 
         public void ApplyTheme()
         {
-            StyleAccessoryButton(_clearButton);
-            _clearIcon.QueueRedraw();
-            if (_secretButton != null) StyleAccessoryButton(_secretButton);
+            ApplyBox();
+            _leadingIcon?.QueueRedraw();
+            SetIcon(_clearButton, LauncherIconKind.Error, LauncherTheme.InkTertiary);
             RefreshSecretIcon();
-            StyleAccessoryButton(_pasteButton);
-            foreach (string state in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color" })
-                _pasteButton.AddThemeColorOverride(state, LauncherTheme.Accent);
+            SetFontColor(_pasteButton, LauncherTheme.Accent);
         }
 
         public void SetText(string text)
@@ -593,7 +684,21 @@ public static class LauncherControls
             RefreshSecretIcon();
         }
 
-        public void SyncAccessories() => _clearControl.Visible = Input.Text.Length > 0;
+        public void SyncAccessories()
+        {
+            bool empty = Input.Text.Length == 0;
+            _clearButton.Visible = !empty;
+            _pasteButton.Visible = empty;
+        }
+
+        private void ApplyBox()
+        {
+            bool focused = Input.HasFocus();
+            var box = LauncherTheme.Box(_fill(), focused ? LauncherTheme.Accent : _fill(), 3, LauncherTheme.FieldRadius, 0, 6);
+            box.ContentMarginLeft = 36;
+            box.ContentMarginRight = 12;
+            Root.AddThemeStyleboxOverride("panel", box);
+        }
 
         private void ToggleSecret()
         {
@@ -604,14 +709,8 @@ public static class LauncherControls
 
         private void RefreshSecretIcon()
         {
-            if (_secretIconHost == null) return;
-            foreach (Node child in _secretIconHost.GetChildren())
-            {
-                _secretIconHost.RemoveChild(child);
-                child.QueueFree();
-            }
-            _secretIconHost.AddChild(LauncherIcons.Make(Input.Secret ? LauncherIconKind.Eye : LauncherIconKind.EyeOff, 40,
-                () => Input.Secret ? LauncherTheme.InkSecondary : LauncherTheme.Accent, stroke: 4.0f));
+            if (_secretButton == null) return;
+            SetIcon(_secretButton, Input.Secret ? LauncherIconKind.Eye : LauncherIconKind.EyeOff, Input.Secret ? LauncherTheme.InkSecondary : LauncherTheme.Accent);
         }
 
         private void PasteFromClipboard()
@@ -630,72 +729,36 @@ public static class LauncherControls
             Changed?.Invoke();
         }
 
-        private static (Control Root, Button Button, Control IconHost, Control Icon) MakeToggleIconButton(LauncherIconKind kind, Func<Color> color, Action pressed)
-        {
-            var box = new PanelContainer
-            {
-                CustomMinimumSize = new Vector2(LauncherTheme.MinTouchTarget, LauncherTheme.TouchHeight),
-                MouseFilter = Control.MouseFilterEnum.Pass,
-            };
-            box.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
-
-            var button = new Button
-            {
-                CustomMinimumSize = new Vector2(LauncherTheme.MinTouchTarget, LauncherTheme.TouchHeight),
-                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-                SizeFlagsVertical = Control.SizeFlags.ExpandFill,
-                MouseFilter = Control.MouseFilterEnum.Pass,
-                FocusMode = Control.FocusModeEnum.None,
-            };
-            StyleAccessoryButton(button);
-            button.Pressed += pressed;
-            box.AddChild(button);
-
-            var host = new CenterContainer
-            {
-                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-                SizeFlagsVertical = Control.SizeFlags.ExpandFill,
-                MouseFilter = Control.MouseFilterEnum.Ignore,
-            };
-            var icon = LauncherIcons.Make(kind, 40, color, stroke: 4.0f);
-            host.AddChild(icon);
-            box.AddChild(host);
-            return (box, button, host, icon);
-        }
-
-        private static Button MakeAccessoryTextButton(string text, Action pressed)
+        private static Button MakeAccessory(string text, Action pressed)
         {
             var button = new Button
             {
                 Text = text,
-                CustomMinimumSize = new Vector2(144, LauncherTheme.TouchHeight),
+                CustomMinimumSize = new Vector2(text.Length > 0 ? 150 : 112, LauncherTheme.MinTouchTarget),
                 MouseFilter = Control.MouseFilterEnum.Pass,
                 FocusMode = Control.FocusModeEnum.None,
             };
-            StyleAccessoryButton(button);
-            foreach (string state in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color" })
-                button.AddThemeColorOverride(state, LauncherTheme.Accent);
-            button.AddThemeFontOverride("font", LauncherTheme.BodyStrong);
-            button.AddThemeFontSizeOverride("font_size", LauncherTheme.SmallSize);
+            foreach (string state in ButtonStates)
+                button.AddThemeStyleboxOverride(state, new StyleBoxEmpty());
             button.Pressed += pressed;
             return button;
         }
 
-        private static void StyleAccessoryButton(Button button)
+        private static void SetIcon(Button button, LauncherIconKind kind, Color tint)
         {
-            var normal = LauncherTheme.Box(LauncherTheme.SurfaceElevated, Colors.Transparent, 0, LauncherTheme.FieldRadius, 18, 12);
-            var pressed = LauncherTheme.Box(LauncherTheme.SurfaceElevated.Lerp(LauncherTheme.Ink, 0.12f), Colors.Transparent, 0, LauncherTheme.FieldRadius, 18, 12);
-            button.AddThemeStyleboxOverride("normal", normal);
-            button.AddThemeStyleboxOverride("hover", normal);
-            button.AddThemeStyleboxOverride("pressed", pressed);
-            button.AddThemeStyleboxOverride("hover_pressed", pressed);
-            button.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+            foreach (Node child in button.GetChildren())
+            {
+                button.RemoveChild(child);
+                child.QueueFree();
+            }
+            AddCentered(button, LauncherIcons.Make(kind, 50, tint, stroke: 4.0f));
         }
     }
 
-    /// <summary>12-spoke iOS-style activity indicator drawn on a plain Control with a timer (no Godot script class needed).</summary>
+    /// <summary>The iOS activity indicator, eight fading spokes drawn on a plain Control with a timer (no Godot script class needed).</summary>
     public static Control MakeSpinner(float size = 72)
     {
+        const int spokes = 8;
         int phase = 0;
         var spinner = new Control
         {
@@ -704,27 +767,25 @@ public static class LauncherControls
             SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
             MouseFilter = Control.MouseFilterEnum.Ignore,
         };
-        var timer = new Godot.Timer { WaitTime = 0.08, Autostart = true, OneShot = false };
+        var timer = new Godot.Timer { WaitTime = 0.1, Autostart = true, OneShot = false };
         timer.Timeout += () =>
         {
             if (!spinner.IsVisibleInTree()) return;
-            phase = (phase + 1) % 12;
+            phase = (phase + 1) % spokes;
             spinner.QueueRedraw();
         };
         spinner.AddChild(timer);
         spinner.Draw += () =>
         {
-            Vector2 center = spinner.Size / 2f;
-            float outer = MathF.Min(spinner.Size.X, spinner.Size.Y) * 0.44f;
-            float inner = outer * 0.50f;
-            for (int i = 0; i < 12; i++)
+            float outer = MathF.Min(spinner.Size.X, spinner.Size.Y) * 0.46f, length = outer * 0.52f, width = outer * 0.22f;
+            for (int i = 0; i < spokes; i++)
             {
-                float angle = i * Mathf.Tau / 12f;
-                int dist = (phase - i + 12) % 12;
-                float alpha = MathF.Max(0.18f, 1f - dist * 0.08f);
-                var dir = new Vector2(MathF.Cos(angle), MathF.Sin(angle));
-                spinner.DrawLine(center + dir * inner, center + dir * outer, new Color(LauncherTheme.Ink, alpha), 5.5f, true);
+                float alpha = MathF.Max(0.2f, 1f - (phase - i + spokes) % spokes * 0.13f);
+                spinner.DrawSetTransform(spinner.Size / 2f, i * Mathf.Tau / spokes);
+                spinner.DrawStyleBox(LauncherTheme.Box(new Color(LauncherTheme.InkSecondary, alpha), Colors.Transparent, 0, (int)MathF.Ceiling(width / 2), 0, 0),
+                    new Rect2(outer - length, -width / 2, length, width));
             }
+            spinner.DrawSetTransform(Vector2.Zero);
         };
         return spinner;
     }

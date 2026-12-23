@@ -27,7 +27,7 @@ public sealed partial class LauncherView
     private Control[] CreateSettingsControls(VBoxContainer page)
     {
         _settingsSection = new VBoxContainer { Visible = false, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        _settingsSection.AddThemeConstantOverride("separation", 30);
+        _settingsSection.AddThemeConstantOverride("separation", 40);
         page.AddChild(_settingsSection);
         return [_settingsSection];
     }
@@ -37,93 +37,56 @@ public sealed partial class LauncherView
         _dynamicButtons.Clear();
         ClearChildren(_settingsSection);
 
-        var launchGroup = LauncherControls.Section("Launcher", out var launchRows,
-            "Skips the launcher on startup and enters offline play after a short pause. Long-press the app icon to override.");
-        launchRows.AddChild(LauncherControls.MakeToggleRow(
-            "Quick launch",
-            "Quick launch",
-            "Start offline automatically on open",
-            quickLaunch,
-            icon: null, iconWell: null, iconGlyph: null,
-            () => QuickLaunchToggled?.Invoke(),
-            out var quickLaunchBtn));
-        _dynamicButtons.Add(quickLaunchBtn);
-        _settingsSection.AddChild(launchGroup);
+        string device = LauncherTheme.DeviceNoun();
 
-        var appearanceGroup = LauncherControls.Section(SettingsScreen.AppearanceSection, out var appearanceRows, SettingsScreen.AppearanceFooter);
-        appearanceRows.AddChild(MakePickerBlock(
-            title: null,
-            trailingNote: null,
+        var launcherGroup = LauncherControls.Section(SettingsScreen.LauncherSection, out var launcherRows, SettingsScreen.QuickLaunchFooter);
+        launcherRows.AddChild(MakePickerRow(
+            SettingsScreen.AppearanceSection,
             SettingsScreen.AppearanceOptions,
             (int)appearance,
             index => AppearanceSelected?.Invoke(SettingsScreen.AppearanceForIndex(index))));
-        _settingsSection.AddChild(appearanceGroup);
+        launcherRows.AddChild(LauncherControls.InsetDivider());
+        launcherRows.AddChild(MakeSettingToggle(SettingsScreen.QuickLaunchButton, quickLaunch, () => QuickLaunchToggled?.Invoke()));
+        _settingsSection.AddChild(launcherGroup);
 
-        var displayGroup = LauncherControls.Section(SettingsScreen.DisplaySection, out var displayRows, SettingsScreen.DisplayFooter);
-        displayRows.AddChild(MakePickerBlock(
-            title: "Launch orientation",
-            trailingNote: null,
+        // An iPad has no notch or Dynamic Island for the screen fit to clear.
+        var displayGroup = LauncherControls.Section(SettingsScreen.DisplaySection, out var displayRows,
+            (device == "iPad" ? "" : SettingsScreen.ScreenFitHelp(graphics) + "\n") + SettingsScreen.DisplayFooter);
+        displayRows.AddChild(MakePickerRow(
+            "Launch orientation",
             SettingsScreen.OrientationOptions,
             graphics.StartInPortrait ? 1 : 0,
             index => StartInPortraitSelected?.Invoke(index == 1)));
-        displayRows.AddChild(LauncherControls.InsetDivider(32));
-        displayRows.AddChild(MakePickerBlock(
-            title: "Landscape screen fit",
-            trailingNote: null,
+        displayRows.AddChild(LauncherControls.InsetDivider());
+        displayRows.AddChild(MakePickerRow(
+            "Landscape screen fit",
             SettingsScreen.ScreenFitOptions,
             graphics.ScreenFit == ScreenFit.FullScreen ? 1 : 0,
-            index => ScreenFitSelected?.Invoke(SettingsScreen.ScreenFitForIndex(index)),
-            help: SettingsScreen.ScreenFitHelp(graphics)));
+            index => ScreenFitSelected?.Invoke(SettingsScreen.ScreenFitForIndex(index))));
         if (DeviceHaptics.Supported)
         {
-            displayRows.AddChild(LauncherControls.InsetDivider(32));
-            displayRows.AddChild(LauncherControls.MakeToggleRow(
-                SettingsScreen.HapticsButton,
-                SettingsScreen.HapticsButton,
-                SettingsScreen.HapticsSubtitle,
-                graphics.HapticsEnabled,
-                icon: null, iconWell: null, iconGlyph: null,
-                () => HapticsToggled?.Invoke(),
-                out var hapticsBtn));
-            _dynamicButtons.Add(hapticsBtn);
+            displayRows.AddChild(LauncherControls.InsetDivider());
+            displayRows.AddChild(MakeSettingToggle(SettingsScreen.HapticsButton, graphics.HapticsEnabled, () => HapticsToggled?.Invoke()));
         }
         _settingsSection.AddChild(displayGroup);
 
-        var perfGroup = LauncherControls.Section(SettingsScreen.PerformanceSection, out var perfRows, SettingsScreen.PerformanceFooter);
-        perfRows.AddChild(MakePickerBlock(
-            title: "Battery saver",
-            trailingNote: null,
+        var perfGroup = LauncherControls.Section(SettingsScreen.PerformanceSection, out var perfRows, SettingsScreen.PerformanceFooterFor(device));
+        perfRows.AddChild(MakePickerRow(
+            "Battery saver",
             SettingsScreen.BatteryPresetOptions(graphics),
             SettingsScreen.BatteryPresetIndex(graphics),
             index => BatteryPresetSelected?.Invoke(index)));
-        perfRows.AddChild(LauncherControls.InsetDivider(32));
-        string? resPending = SettingsScreen.IsResolutionPending(graphics, appliedFactor) ? SettingsScreen.ResolutionPendingNote : null;
-        perfRows.AddChild(MakePickerBlock(
-            title: "Render resolution",
-            trailingNote: resPending,
+        perfRows.AddChild(LauncherControls.InsetDivider());
+        perfRows.AddChild(MakePickerRow(
+            "Render resolution",
             SettingsScreen.ResolutionOptions,
             (int)graphics.Resolution,
-            index => RenderResolutionSelected?.Invoke(index)));
-        perfRows.AddChild(LauncherControls.InsetDivider(32));
-        perfRows.AddChild(LauncherControls.MakeToggleRow(
-            SettingsScreen.LowerIdleButton,
-            SettingsScreen.LowerIdleButton,
-            SettingsScreen.LowerIdleSubtitle,
-            graphics.LowerIdleFrameRate,
-            icon: null, iconWell: null, iconGlyph: null,
-            () => LowerIdleFrameRateToggled?.Invoke(),
-            out var idleBtn));
-        _dynamicButtons.Add(idleBtn);
-        perfRows.AddChild(LauncherControls.InsetDivider(32));
-        perfRows.AddChild(LauncherControls.MakeToggleRow(
-            SettingsScreen.CoolDownButton,
-            SettingsScreen.CoolDownButton,
-            SettingsScreen.CoolDownSubtitle(LauncherTheme.DeviceNoun()),
-            graphics.CoolDownWhenHot,
-            icon: null, iconWell: null, iconGlyph: null,
-            () => CoolDownWhenHotToggled?.Invoke(),
-            out var hotBtn));
-        _dynamicButtons.Add(hotBtn);
+            index => RenderResolutionSelected?.Invoke(index),
+            note: SettingsScreen.IsResolutionPending(graphics, appliedFactor) ? SettingsScreen.ResolutionPendingNote : null));
+        perfRows.AddChild(LauncherControls.InsetDivider());
+        perfRows.AddChild(MakeSettingToggle(SettingsScreen.LowerIdleButton, graphics.LowerIdleFrameRate, () => LowerIdleFrameRateToggled?.Invoke()));
+        perfRows.AddChild(LauncherControls.InsetDivider());
+        perfRows.AddChild(MakeSettingToggle(SettingsScreen.CoolDownButton, graphics.CoolDownWhenHot, () => CoolDownWhenHotToggled?.Invoke()));
         _settingsSection.AddChild(perfGroup);
 
         Show(null, "", form: false, navTitle: SettingsScreen.Heading, visible: [_settingsSection, _back],
@@ -131,51 +94,52 @@ public sealed partial class LauncherView
         _lastDynamicRebuild = () => ShowSettings(appearance, graphics, appliedFactor, quickLaunch: quickLaunch);
     }
 
-    private MarginContainer MakePickerBlock(
-        string? title,
-        string? trailingNote,
-        IReadOnlyList<string> options,
-        int selectedIndex,
-        Action<int> onSelect,
-        string? help = null)
+    private Control MakeSettingToggle(string label, bool isOn, Action toggled)
     {
+        Control row = LauncherControls.MakeToggleRow(label, label, null, isOn, icon: null, toggled, out var button);
+        _dynamicButtons.Add(button);
+        return row;
+    }
+
+    /// <summary>A title and its segmented picker: side by side where the page is wide, and the picker under the title where it is not.</summary>
+    /// <param name="note">What the choice still waits for, beside the title.</param>
+    private MarginContainer MakePickerRow(string title, IReadOnlyList<string> options, int selectedIndex, Action<int> onSelect, string? note = null)
+    {
+        const float titleWidth = 560, pickerWidth = 840;
         var pad = new MarginContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        pad.AddThemeConstantOverride("margin_left", 28);
-        pad.AddThemeConstantOverride("margin_right", 28);
-        pad.AddThemeConstantOverride("margin_top", 22);
-        pad.AddThemeConstantOverride("margin_bottom", 22);
+        pad.AddThemeConstantOverride("margin_left", LauncherTheme.CardPadding);
+        pad.AddThemeConstantOverride("margin_right", LauncherTheme.CardPadding - 8);
+        pad.AddThemeConstantOverride("margin_top", 12);
+        pad.AddThemeConstantOverride("margin_bottom", 12);
 
-        var stack = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        stack.AddThemeConstantOverride("separation", 16);
+        var flow = new HFlowContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        flow.AddThemeConstantOverride("h_separation", 24);
+        flow.AddThemeConstantOverride("v_separation", 0);
 
-        if (!string.IsNullOrEmpty(title))
+        var header = new HBoxContainer
         {
-            var header = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
-            header.AddThemeConstantOverride("separation", 16);
-            var titleLbl = LauncherTheme.Text(title, LauncherTheme.BodyStrong, LauncherTheme.RowTitleSize, LauncherTheme.Ink);
-            titleLbl.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-            header.AddChild(titleLbl);
-            if (!string.IsNullOrEmpty(trailingNote))
-            {
-                var noteLbl = LauncherTheme.Text(trailingNote, LauncherTheme.BodyStrong, LauncherTheme.CaptionSize, LauncherTheme.Accent);
-                noteLbl.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-                header.AddChild(noteLbl);
-            }
-            stack.AddChild(header);
+            CustomMinimumSize = new Vector2(titleWidth, 84),
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+        };
+        header.AddThemeConstantOverride("separation", 20);
+        var titleLabel = LauncherTheme.Text(title, LauncherTheme.Body, LauncherTheme.RowTitleSize, LauncherTheme.Ink);
+        titleLabel.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        header.AddChild(titleLabel);
+        if (!string.IsNullOrEmpty(note))
+        {
+            var noteLabel = LauncherTheme.Text(note, LauncherTheme.Body, LauncherTheme.CaptionSize, LauncherTheme.Accent);
+            noteLabel.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+            header.AddChild(noteLabel);
         }
+        flow.AddChild(header);
 
-        stack.AddChild(LauncherControls.MakeSegmented(options, selectedIndex, onSelect, out Button[] buttons));
+        var picker = LauncherControls.MakeSegmented(options, selectedIndex, onSelect, out Button[] buttons);
+        picker.CustomMinimumSize = new Vector2(pickerWidth, 0);
         _dynamicButtons.AddRange(buttons);
+        flow.AddChild(picker);
 
-        if (!string.IsNullOrEmpty(help))
-        {
-            var helpLbl = LauncherTheme.Text(help, LauncherTheme.Body, LauncherTheme.CaptionSize, LauncherTheme.InkSecondary);
-            helpLbl.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-            helpLbl.AddThemeConstantOverride("line_spacing", 4);
-            stack.AddChild(helpLbl);
-        }
-
-        pad.AddChild(stack);
+        pad.AddChild(flow);
         return pad;
     }
 }

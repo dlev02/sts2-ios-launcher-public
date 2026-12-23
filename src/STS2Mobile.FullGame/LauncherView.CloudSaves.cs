@@ -23,11 +23,9 @@ public sealed partial class LauncherView
     private Control[] CreateCloudControls(VBoxContainer page)
     {
         _cloudSection = new VBoxContainer { Visible = false, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        _cloudSection.AddThemeConstantOverride("separation", 28);
+        _cloudSection.AddThemeConstantOverride("separation", 40);
         page.AddChild(_cloudSection);
 
-        _cloudTable = new PanelContainer { Visible = false, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Pass };
-        _cloudTable.AddThemeStyleboxOverride("panel", LauncherTheme.CardBox(padX: 32, padY: 28));
         var box = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         box.AddThemeConstantOverride("separation", 18);
         _cloudTableRows = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
@@ -36,7 +34,8 @@ public sealed partial class LauncherView
         _cloudSame = LauncherTheme.Text("", LauncherTheme.Body, LauncherTheme.SmallSize, LauncherTheme.InkSecondary);
         _cloudSame.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         box.AddChild(_cloudSame);
-        _cloudTable.AddChild(box);
+        _cloudTable = LauncherControls.Card(box);
+        _cloudTable.Visible = false;
         page.AddChild(_cloudTable);
         return [_cloudSection, _cloudTable];
     }
@@ -52,8 +51,6 @@ public sealed partial class LauncherView
         bool showModdedPicker = modsEnabled || summary?.Modded.Files > 0;
         var active = selectedSet == SaveSetKind.Modded ? summary?.Modded : summary?.Standard;
 
-        var localCard = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Pass };
-        localCard.AddThemeStyleboxOverride("panel", LauncherTheme.CardBox(padX: 32, padY: 28));
         var localBox = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         localBox.AddThemeConstantOverride("separation", 20);
 
@@ -113,55 +110,34 @@ public sealed partial class LauncherView
             stats.AddChild(StatCell("Files", active.Files.ToString()));
             localBox.AddChild(stats);
 
-            var changed = LauncherTheme.Text("Last played: " + When(active.LastChanged), LauncherTheme.Figures, LauncherTheme.SmallSize, LauncherTheme.InkSecondary);
+            var changed = LauncherTheme.Text("Last played: " + When(active.LastChanged), LauncherTheme.Body, LauncherTheme.SmallSize, LauncherTheme.InkSecondary);
             localBox.AddChild(changed);
         }
-        localCard.AddChild(localBox);
-        _cloudSection.AddChild(localCard);
+        _cloudSection.AddChild(LauncherControls.Card(localBox));
 
-        if (selectedSet == SaveSetKind.Modded)
-        {
-            _cloudSection.AddChild(LauncherControls.FooterNote(
-                "Send uses your Modded profiles and leaves out mod settings."));
-        }
-
-        string footer = "Nothing syncs on its own. Replaced saves are backed up first."
+        string footer = "Nothing syncs on its own, and replaced saves are backed up first.\nGet updates your Standard and Modded profiles. "
+            + (selectedSet == SaveSetKind.Modded ? "Send puts your Modded profiles in the main save slots, without mod settings." : "Send uploads your Standard saves.")
             + (CloudSaveSendFlow.DryRun ? "\n" + CloudSaveSendFlow.DryRunLine : "");
-        var syncGroup = LauncherControls.Section("Steam Cloud sync", out var syncRows, footer);
-        var getRow = LauncherControls.MakeGroupedRow(
-            "Get from Steam Cloud",
-            "Get from Steam Cloud",
-            "Updates both Standard and Modded profiles, even if Standard already matches",
-            null, null,
-            LauncherIconKind.CloudDownload, LauncherTheme.Accent, LauncherTheme.OnAccent,
-            disclosure: true, destructive: false,
-            () => CloudGetRequested?.Invoke(), out var getBtn);
-        var sendRow = LauncherControls.MakeGroupedRow(
-            CloudSendLabel,
-            CloudSendLabel,
-            selectedSet == SaveSetKind.Modded ? "Uploads Modded profiles to the main save slots" : "Uploads Standard saves",
-            null, null,
-            LauncherIconKind.CloudUpload, LauncherTheme.Success, LauncherTheme.OnAccent,
-            disclosure: true, destructive: false,
-            () => CloudSendRequested?.Invoke(), out var sendBtn);
-        syncRows.AddChild(getRow);
-        syncRows.AddChild(LauncherControls.InsetDivider(134));
-        syncRows.AddChild(sendRow);
+        var syncGroup = LauncherControls.Section(null, out var syncRows, footer);
+        syncRows.AddChild(LauncherControls.MakeGroupedRow(
+            "Get from Steam Cloud", "Get from Steam Cloud", null, null, null,
+            LauncherIconKind.CloudDownload, LauncherTheme.Accent, disclosure: true, destructive: false,
+            () => CloudGetRequested?.Invoke(), out var getBtn));
+        syncRows.AddChild(LauncherControls.InsetDivider(LauncherControls.IconTextInset));
+        syncRows.AddChild(LauncherControls.MakeGroupedRow(
+            CloudSendLabel, CloudSendLabel, null, null, null,
+            LauncherIconKind.CloudUpload, LauncherTheme.Accent, disclosure: true, destructive: false,
+            () => CloudSendRequested?.Invoke(), out var sendBtn));
         _dynamicButtons.Add(getBtn);
         _dynamicButtons.Add(sendBtn);
         _cloudSection.AddChild(syncGroup);
 
-        var recoveryGroup = LauncherControls.Section("Recovery", out var recRows);
-        var backupsRow = LauncherControls.MakeGroupedRow(
-            BackupsButtonLabel,
-            "Save backups",
-            "Back up, export, import, and restore local saves",
-            backupCount switch { null => "Unavailable", 0 => "None", _ => $"{backupCount} saved" },
-            backupCount > 0 ? LauncherTheme.InkSecondary : LauncherTheme.InkTertiary,
-            LauncherIconKind.Backup, LauncherTheme.NeutralWell, LauncherTheme.OnAccent,
-            disclosure: true, destructive: false,
-            () => BackupsRequested?.Invoke(BackupsOrigin.CloudSaves), out var backupsBtn);
-        recRows.AddChild(backupsRow);
+        var recoveryGroup = LauncherControls.Section(null, out var recoveryRows);
+        recoveryRows.AddChild(LauncherControls.MakeGroupedRow(
+            BackupsButtonLabel, BackupsButtonLabel, null,
+            backupCount switch { null => "Unavailable", 0 => "None", _ => $"{backupCount} saved" }, null,
+            LauncherIconKind.Backup, null, disclosure: true, destructive: false,
+            () => BackupsRequested?.Invoke(BackupsOrigin.CloudSaves), out var backupsBtn));
         _dynamicButtons.Add(backupsBtn);
         _cloudSection.AddChild(recoveryGroup);
 
@@ -188,7 +164,7 @@ public sealed partial class LauncherView
         string deviceTitle = $"{localSet}\nThis {LauncherTheme.DeviceNoun()}";
 
         _cloudTableRows.AddChild(ComparisonRow("", deviceTitle, "Steam Cloud", isHeader: true, LauncherTheme.Ink, LauncherTheme.Ink));
-        _cloudTableRows.AddChild(LauncherControls.InsetDivider(0));
+        _cloudTableRows.AddChild(LauncherControls.InsetDivider(0, 0));
 
         (string Label, string Here, string Cloud, Color HereColor, Color CloudColor)[] rows =
         [
@@ -204,7 +180,7 @@ public sealed partial class LauncherView
 
         for (int i = 0; i < rows.Length; i++)
         {
-            if (i > 0) _cloudTableRows.AddChild(LauncherControls.InsetDivider(0));
+            if (i > 0) _cloudTableRows.AddChild(LauncherControls.InsetDivider(0, 0));
             var r = rows[i];
             _cloudTableRows.AddChild(ComparisonRow(r.Label, r.Here, r.Cloud, isHeader: false, r.HereColor, r.CloudColor));
         }
@@ -234,14 +210,14 @@ public sealed partial class LauncherView
         lbl.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         row.AddChild(lbl);
 
-        var colA = LauncherTheme.Text(here, isHeader ? LauncherTheme.BodyStrong : LauncherTheme.Figures, isHeader ? LauncherTheme.SmallSize : LauncherTheme.BodySize, hereColor);
+        var colA = LauncherTheme.Text(here, isHeader ? LauncherTheme.BodyStrong : LauncherTheme.Body, isHeader ? LauncherTheme.SmallSize : LauncherTheme.BodySize, hereColor);
         colA.HorizontalAlignment = HorizontalAlignment.Right;
         colA.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         colA.SizeFlagsStretchRatio = 1.0f;
         colA.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         row.AddChild(colA);
 
-        var colB = LauncherTheme.Text(cloud, isHeader ? LauncherTheme.BodyStrong : LauncherTheme.Figures, isHeader ? LauncherTheme.SmallSize : LauncherTheme.BodySize, cloudColor);
+        var colB = LauncherTheme.Text(cloud, isHeader ? LauncherTheme.BodyStrong : LauncherTheme.Body, isHeader ? LauncherTheme.SmallSize : LauncherTheme.BodySize, cloudColor);
         colB.HorizontalAlignment = HorizontalAlignment.Right;
         colB.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         colB.SizeFlagsStretchRatio = 1.0f;
@@ -255,10 +231,10 @@ public sealed partial class LauncherView
     private static Control StatCell(string label, string value)
     {
         var box = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
-        box.AddThemeStyleboxOverride("panel", LauncherTheme.Box(LauncherTheme.SubSurface, Colors.Transparent, 0, 20, 20, 16));
+        box.AddThemeStyleboxOverride("panel", LauncherTheme.Box(LauncherTheme.SubSurface, Colors.Transparent, 0, 32, 28, 20));
         var col = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         col.AddThemeConstantOverride("separation", 4);
-        col.AddChild(LauncherTheme.Text(value, LauncherTheme.Figures, LauncherTheme.RowTitleSize, LauncherTheme.Ink));
+        col.AddChild(LauncherTheme.Text(value, LauncherTheme.BodyStrong, LauncherTheme.RowTitleSize, LauncherTheme.Ink));
         col.AddChild(LauncherTheme.Text(label, LauncherTheme.Body, LauncherTheme.CaptionSize, LauncherTheme.InkSecondary));
         box.AddChild(col);
         return box;

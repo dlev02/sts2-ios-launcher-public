@@ -27,6 +27,7 @@ public partial class Launcher
     private WorkshopAppInfo? _workshopApp;
     private string _workshopStatus = WorkshopIntro;
     private IReadOnlyList<WorkshopItem> _workshopResults = [];
+    private WorkshopSource? _workshopSource;
     private bool _workshopLoadedOnce;
     // The open item and the items it needs, the item last; null while the list shows.
     private IReadOnlyList<WorkshopItem>? _workshopItem;
@@ -76,7 +77,7 @@ public partial class Launcher
         EnterSubScreen(SubScreen.Workshop);
         _workshopItem = null;
         var here = WorkshopItemsHere();
-        _view.ShowWorkshop(_workshopStatus, _workshopResults.Select(item => new WorkshopRow(item.Id, item.Title, RowLine(item, here), item.Problem != null)).ToList());
+        _view.ShowWorkshop(_workshopStatus, _workshopResults.Select(item => new WorkshopRow(item.Id, item.Title, RowLine(item), item.Problem != null, here.Contains(item.Id))).ToList(), _workshopSource);
     }
 
     /// <summary>The open item, with what downloading it would bring in, or the list when no item is open.</summary>
@@ -164,7 +165,7 @@ public partial class Launcher
         GD.Print($"Workshop search \"{text}\": {items.Count} items.");
         ListWorkshop(items, items.Count == 0 ? $"Nothing on the Slay the Spire 2 Workshop matches \"{text}\"."
             : text.Length == 0 ? "The most subscribed Slay the Spire 2 mods. Search, or open one to see what it needs."
-            : $"Slay the Spire 2 mods matching \"{text}\".");
+            : $"Slay the Spire 2 mods matching \"{text}\".", text.Length == 0 ? WorkshopSource.Popular : WorkshopSource.Search);
     }
 
     private async Task ListSubscribedAsync(CancellationToken attempt)
@@ -173,11 +174,12 @@ public partial class Launcher
         var items = await OffMainThread(client.GetSubscribedAsync, attempt);
         GD.Print($"Workshop subscriptions: {items.Count} items.");
         ListWorkshop(items, items.Count == 0 ? "This Steam account is not subscribed to any Slay the Spire 2 mods."
-            : "The Slay the Spire 2 mods this Steam account is subscribed to. Downloading one here does not change your subscriptions.");
+            : "The Slay the Spire 2 mods this Steam account is subscribed to. Downloading one here does not change your subscriptions.", WorkshopSource.Subscribed);
     }
 
-    private void ListWorkshop(IReadOnlyList<WorkshopItem> items, string status)
+    private void ListWorkshop(IReadOnlyList<WorkshopItem> items, string status, WorkshopSource source)
     {
+        _workshopSource = source;
         _workshopResults = items;
         _workshopStatus = status;
         ShowWorkshop();
@@ -363,12 +365,11 @@ public partial class Launcher
         }
     }
 
-    private static string RowLine(WorkshopItem item, IReadOnlySet<ulong> here)
+    private static string RowLine(WorkshopItem item)
     {
         if (item.Problem != null) return item.Problem;
         string summary = item.Summary.ReplaceLineEndings(" ");
-        if (summary.Length > 160) summary = summary[..157].TrimEnd() + "...";
-        return here.Contains(item.Id) ? ($"On this {LauncherTheme.DeviceNoun()}. " + summary).TrimEnd() : summary;
+        return summary.Length > 160 ? summary[..157].TrimEnd() + "..." : summary;
     }
 
     private static string Size(ulong bytes) => bytes >= 1 << 20

@@ -20,10 +20,10 @@ public sealed partial class LauncherView
 
     public event Action<VersionAction>? VersionActionRequested;
 
-    private Control[] CreateVersionControls(VBoxContainer page, VBoxContainer actions)
+    private Control[] CreateVersionControls(VBoxContainer page, Container actions)
     {
         _versionFacts = new VBoxContainer { Visible = false, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        _versionFacts.AddThemeConstantOverride("separation", 26);
+        _versionFacts.AddThemeConstantOverride("separation", 40);
         page.AddChild(_versionFacts);
 
         _versionUpdate = VersionButton(VersionScreen.UpdateLabel, VersionAction.Update);
@@ -72,23 +72,20 @@ public sealed partial class LauncherView
     {
         ClearChildren(_versionFacts);
 
-        var statusCard = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Pass };
-        statusCard.AddThemeStyleboxOverride("panel", LauncherTheme.CardBox(padX: 32, padY: 26));
         var statusBox = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        statusBox.AddThemeConstantOverride("separation", 12);
+        statusBox.AddThemeConstantOverride("separation", 16);
         string statusText = screen.Status;
         if (screen.UpdateAvailable)
         {
-            statusBox.AddChild(LauncherControls.Pill("Update available", LauncherTheme.Accent, LauncherTheme.OnAccent));
-            if (statusText.StartsWith("Update available: ", StringComparison.Ordinal))
-                statusText = statusText["Update available: ".Length..];
+            statusBox.AddChild(LauncherControls.Pill(UpdateAvailable, LauncherTheme.AccentFill, LauncherTheme.Accent));
+            if (statusText.StartsWith(UpdateAvailable + ": ", StringComparison.Ordinal))
+                statusText = statusText[(UpdateAvailable.Length + 2)..];
         }
-        var msg = LauncherTheme.Text(statusText, LauncherTheme.Body, LauncherTheme.SmallSize, LauncherTheme.Ink);
+        var msg = LauncherTheme.Text(statusText, LauncherTheme.Body, LauncherTheme.BodySize, LauncherTheme.Ink);
         msg.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         msg.AddThemeConstantOverride("line_spacing", 8);
         statusBox.AddChild(msg);
-        statusCard.AddChild(statusBox);
-        _versionFacts.AddChild(statusCard);
+        _versionFacts.AddChild(LauncherControls.Card(statusBox));
 
         var installed = screen.Facts.Where(f => !f.Label.StartsWith("Steam's", StringComparison.Ordinal)).ToList();
         var onSteam = screen.Facts.Where(f => f.Label.StartsWith("Steam's", StringComparison.Ordinal)).ToList();
@@ -102,19 +99,19 @@ public sealed partial class LauncherView
         var section = LauncherControls.Section(title, out var rows);
         for (int i = 0; i < facts.Count; i++)
         {
-            if (i > 0) rows.AddChild(LauncherControls.InsetDivider(32));
+            if (i > 0) rows.AddChild(LauncherControls.InsetDivider());
             var fact = facts[i];
             var pad = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-            pad.AddThemeConstantOverride("margin_left", 32);
-            pad.AddThemeConstantOverride("margin_right", 32);
-            pad.AddThemeConstantOverride("margin_top", 22);
-            pad.AddThemeConstantOverride("margin_bottom", 22);
+            pad.AddThemeConstantOverride("margin_left", LauncherTheme.CardPadding);
+            pad.AddThemeConstantOverride("margin_right", LauncherTheme.CardPadding);
+            pad.AddThemeConstantOverride("margin_top", 24);
+            pad.AddThemeConstantOverride("margin_bottom", 24);
 
             var col = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             col.AddThemeConstantOverride("separation", 8);
             var top = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             top.AddThemeConstantOverride("separation", 12);
-            var lbl = LauncherTheme.Text(DisplayFactLabel(fact.Label), LauncherTheme.BodyStrong, LauncherTheme.SmallSize, LauncherTheme.InkSecondary);
+            var lbl = LauncherTheme.Text(DisplayFactLabel(fact.Label), LauncherTheme.Body, LauncherTheme.SmallSize, LauncherTheme.InkSecondary);
             lbl.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             top.AddChild(lbl);
             string displayValue = fact.Value;
@@ -122,8 +119,7 @@ public sealed partial class LauncherView
             {
                 bool untested = displayValue.Contains("untested", StringComparison.OrdinalIgnoreCase);
                 top.AddChild(LauncherControls.Pill(untested ? "Untested" : "Tested",
-                    untested ? LauncherTheme.SurfaceElevated : LauncherTheme.SuccessFill,
-                    untested ? LauncherTheme.InkSecondary : LauncherTheme.SuccessText));
+                    LauncherTheme.SurfaceElevated, LauncherTheme.InkSecondary));
                 displayValue = StripTestedTag(displayValue);
             }
             col.AddChild(top);

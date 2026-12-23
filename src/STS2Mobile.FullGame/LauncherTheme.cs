@@ -1,12 +1,14 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 using STS2Mobile.Platform;
 
 namespace STS2Mobile.FullGame;
 
 /// <summary>
-/// The launcher's Light and Dark palettes, following the iOS appearance or the player's choice. Fonts are vendored under the SIL Open
-/// Font License in <c>fonts/</c>. No game art, font or icon is used.
+/// The launcher's Light and Dark palettes, following the iOS appearance or the player's choice, and its type. Text is set in the
+/// device's own San Francisco, read from iOS when the app opens; the bundled Atkinson Hyperlegible (SIL Open Font License, in
+/// <c>fonts/</c>) stands in where that cannot be read or drawn. No game art, font or icon is used.
 /// </summary>
 public static class LauncherTheme
 {
@@ -20,6 +22,7 @@ public static class LauncherTheme
         Color SubSurface,
         Color Separator,
         Color Hairline,
+        Color CardBorder,
         Color Ink,
         Color InkSecondary,
         Color InkTertiary,
@@ -34,7 +37,6 @@ public static class LauncherTheme
         Color DestructiveText,
         Color DestructivePressed,
         Color DestructiveFill,
-        Color NeutralWell,
         Color SwitchOffTrack,
         Color SegmentActiveFill,
         Color CautionFill,
@@ -48,6 +50,7 @@ public static class LauncherTheme
         SubSurface: new("f2f2f7"),
         Separator: new("c6c6c8"),
         Hairline: new("e5e5ea"),
+        CardBorder: new("ffffff"),
         Ink: new("000000"),
         InkSecondary: new("6c6c70"),
         InkTertiary: new("8e8e93"),
@@ -62,7 +65,6 @@ public static class LauncherTheme
         DestructiveText: new("d70015"),
         DestructivePressed: new("d70015"),
         DestructiveFill: new("ffebe9"),
-        NeutralWell: new("8e8e93"),
         SwitchOffTrack: new("d8d8dc"),
         SegmentActiveFill: new("ffffff"),
         CautionFill: new("ffebe9"),
@@ -76,6 +78,7 @@ public static class LauncherTheme
         SubSurface: new("2c2c2e"),
         Separator: new("38383a"),
         Hairline: new("38383a"),
+        CardBorder: new("2a2a2d"),
         Ink: new("ffffff"),
         InkSecondary: new("aeaeb2"),
         InkTertiary: new("8e8e93"),
@@ -90,7 +93,6 @@ public static class LauncherTheme
         DestructiveText: new("ff453a"),
         DestructivePressed: new("d9362c"),
         DestructiveFill: new("2c1618"),
-        NeutralWell: new("636366"),
         SwitchOffTrack: new("39393d"),
         SegmentActiveFill: new("636366"),
         CautionFill: new("2c1618"),
@@ -106,7 +108,7 @@ public static class LauncherTheme
 
     /// <summary>Primary screen background: iOS grouped canvas.</summary>
     public static Color Canvas => Current.Canvas;
-    /// <summary>Borderless inset grouped card and row surface.</summary>
+    /// <summary>Inset grouped card and row surface.</summary>
     public static Color Surface => Current.Surface;
     /// <summary>Pressed row state, secondary button fill, pill and track background.</summary>
     public static Color SurfaceElevated => Current.SurfaceElevated;
@@ -116,6 +118,8 @@ public static class LauncherTheme
     public static Color Separator => Current.Separator;
     /// <summary>Divider between rows inside a card.</summary>
     public static Color Hairline => Current.Hairline;
+    /// <summary>The card's hairline edge: barely lighter than the card in Dark, and the card's own white in Light.</summary>
+    public static Color CardBorder => Current.CardBorder;
     /// <summary>Primary label ink.</summary>
     public static Color Ink => Current.Ink;
     /// <summary>Secondary labels, descriptions, metadata and footers (WCAG AA >= 4.5:1).</summary>
@@ -128,45 +132,51 @@ public static class LauncherTheme
     public static Color Accent => Current.Accent;
     /// <summary>Soft accent fill for action pills and status badges.</summary>
     public static Color AccentFill => Current.AccentFill;
-    /// <summary>iOS system green: completed steps, active switches, dots and icon wells.</summary>
+    /// <summary>iOS system green: completed steps and active switches.</summary>
     public static Color Success => Current.Success;
     /// <summary>Accessible green text on light and dark card surfaces.</summary>
     public static Color SuccessText => Current.SuccessText;
     /// <summary>Soft success fill for notices and status pills.</summary>
     public static Color SuccessFill => Current.SuccessFill;
-    /// <summary>iOS system red: solid destructive actions and icon wells.</summary>
+    /// <summary>iOS system red: solid destructive actions.</summary>
     public static Color Destructive => Current.Destructive;
     /// <summary>Accessible red text on light and dark surfaces.</summary>
     public static Color DestructiveText => Current.DestructiveText;
     /// <summary>Soft destructive fill for error notices, danger buttons and delete pills.</summary>
     public static Color DestructiveFill => Current.DestructiveFill;
-    /// <summary>Neutral iOS Settings rounded-square icon well fill.</summary>
-    public static Color NeutralWell => Current.NeutralWell;
     /// <summary>Unselected iOS toggle switch track.</summary>
     public static Color SwitchOffTrack => Current.SwitchOffTrack;
     /// <summary>Selected iOS segmented control pill.</summary>
     public static Color SegmentActiveFill => Current.SegmentActiveFill;
 
-    public const int LargeTitleSize = 84;
-    public const int NavTitleSize = 46;
+    public const int LargeTitleSize = 88;
+    public const int NavTitleSize = 44;
     public const int CardTitleSize = 52;
     public const int RowTitleSize = 44;
     public const int BodySize = 40;
-    public const int SmallSize = 36;
-    public const int CaptionSize = 32;
-    public const int ButtonSize = 46;
+    public const int SmallSize = 38;
+    public const int CaptionSize = 34;
+    public const int ButtonSize = 44;
     public const int StepSize = 40;
 
     public const float MinTouchTarget = 128;
     public const float TouchHeight = 140;
-    public const float RowHeight = 148;
+    public const float RowHeight = 140;
+    /// <summary>The widest a page gets, about 690 points: an iPad centres it, and an iPhone never reaches it.</summary>
+    public const float MaxContentWidth = 1760;
+    /// <summary>A page at least this wide sets the dock's buttons side by side.</summary>
+    public const float WideContentWidth = 1500;
     public const int SidePadding = 48;
-    public const int CardRadius = 32;
-    public const int ButtonRadius = 30;
-    public const int FieldRadius = 26;
-    public const int PillRadius = 18;
+    /// <summary>Left and right padding inside a card. Section titles and footers line up with it.</summary>
+    public const int CardPadding = 40;
+    public const int CardRadius = 56;
+    public const int ButtonRadius = 70;
+    public const int FieldRadius = 44;
+    public const int PillRadius = 40;
+    public const int ProgressBarHeight = 12;
 
     public const string PrimaryButton = "PrimaryButton";
+    public const string TintedButton = "TintedButton";
     public const string CautionButton = "CautionButton";
     public const string DangerButton = "DangerButton";
     public const string DestructiveFillButton = "DestructiveFillButton";
@@ -220,6 +230,7 @@ public static class LauncherTheme
         theme.SetColor("font_color", "Label", p.Ink);
 
         theme.SetTypeVariation(PrimaryButton, "Button");
+        theme.SetTypeVariation(TintedButton, "Button");
         theme.SetTypeVariation(CautionButton, "Button");
         theme.SetTypeVariation(DangerButton, "Button");
         theme.SetTypeVariation(DestructiveFillButton, "Button");
@@ -229,6 +240,7 @@ public static class LauncherTheme
 
         StyleButton(theme, "Button", p.SurfaceElevated, Colors.Transparent, p.Ink, ButtonSize, p.SurfaceElevated.Lerp(p.Ink, 0.10f), borderWidth: 0);
         StyleButton(theme, PrimaryButton, p.Accent, Colors.Transparent, p.OnAccent, ButtonSize, p.AccentPressed, borderWidth: 0);
+        StyleButton(theme, TintedButton, p.AccentFill, Colors.Transparent, p.Accent, ButtonSize, p.AccentFill.Lerp(p.Accent, 0.18f), borderWidth: 0);
         StyleButton(theme, CautionButton, p.CautionFill, p.CautionBorder, p.CautionText, ButtonSize, p.CautionFill.Lerp(p.CautionBorder, 0.22f), borderWidth: 3);
         StyleButton(theme, DangerButton, p.DestructiveFill, Colors.Transparent, p.DestructiveText, ButtonSize, p.DestructiveFill.Lerp(p.Destructive, 0.18f), borderWidth: 0);
         StyleButton(theme, DestructiveFillButton, p.Destructive, Colors.Transparent, p.OnAccent, ButtonSize, p.DestructivePressed, borderWidth: 0);
@@ -236,29 +248,18 @@ public static class LauncherTheme
         StyleQuiet(theme, AccentQuietButton, p.Accent, p.AccentPressed);
         StyleRow(theme);
 
-        var field = Box(p.SubSurface, p.Separator, 2, FieldRadius, 32, 20);
-        var focused = Box(p.SubSurface, p.Accent, 3, FieldRadius, 32, 20);
-        theme.SetStylebox("normal", "LineEdit", field);
-        theme.SetStylebox("focus", "LineEdit", focused);
-        theme.SetStylebox("read_only", "LineEdit", field);
+        // LauncherField draws the box and its focus ring around the input and its buttons.
+        var field = new StyleBoxEmpty();
+        foreach (string state in new[] { "normal", "focus", "read_only" })
+            theme.SetStylebox(state, "LineEdit", field);
         theme.SetColor("font_color", "LineEdit", p.Ink);
         theme.SetColor("font_placeholder_color", "LineEdit", p.InkTertiary);
         theme.SetColor("caret_color", "LineEdit", p.Accent);
         theme.SetColor("selection_color", "LineEdit", p.AccentFill);
         theme.SetFontSize("font_size", "LineEdit", BodySize);
 
-        theme.SetStylebox("background", "ProgressBar", Box(p.SurfaceElevated, Colors.Transparent, 0, 9, 0, 0));
-        theme.SetStylebox("fill", "ProgressBar", Box(p.Accent, Colors.Transparent, 0, 9, 0, 0));
-
-        // Thin neutral scrollbars matching iOS scroll indicators.
-        var scrollEmpty = new StyleBoxEmpty();
-        var grabber = Box(p.Separator, Colors.Transparent, 0, 5, 4, 4);
-        var grabberHighlight = Box(p.InkTertiary, Colors.Transparent, 0, 5, 4, 4);
-        theme.SetStylebox("scroll", "VScrollBar", scrollEmpty);
-        theme.SetStylebox("scroll_focus", "VScrollBar", scrollEmpty);
-        theme.SetStylebox("grabber", "VScrollBar", grabber);
-        theme.SetStylebox("grabber_highlight", "VScrollBar", grabberHighlight);
-        theme.SetStylebox("grabber_pressed", "VScrollBar", grabberHighlight);
+        theme.SetStylebox("background", "ProgressBar", Box(p.SurfaceElevated, Colors.Transparent, 0, ProgressBarHeight / 2, 0, 0));
+        theme.SetStylebox("fill", "ProgressBar", Box(p.Accent, Colors.Transparent, 0, ProgressBarHeight / 2, 0, 0));
 
         var sepLine = new StyleBoxFlat { BgColor = p.Hairline, ContentMarginTop = 1, ContentMarginBottom = 1 };
         theme.SetStylebox("separator", "HSeparator", sepLine);
@@ -290,9 +291,8 @@ public static class LauncherTheme
         return button;
     }
 
-    /// <summary>Borderless iOS inset grouped card surface.</summary>
-    public static StyleBoxFlat CardBox(Color? fill = null, Color? border = null, int borderWidth = 0, int radius = CardRadius, int padX = 36, int padY = 28) =>
-        Box(fill ?? Surface, border ?? Colors.Transparent, borderWidth, radius, padX, padY);
+    /// <summary>iOS inset grouped card surface, with its hairline edge.</summary>
+    public static StyleBoxFlat CardBox(int padX = CardPadding, int padY = 36) => Box(Surface, CardBorder, 2, CardRadius, padX, padY);
 
     public static StyleBoxFlat Box(Color fill, Color border, int borderWidth, int radius, int padX = 28, int padY = 16) => new()
     {
@@ -310,29 +310,93 @@ public static class LauncherTheme
         ContentMarginRight = padX,
         ContentMarginTop = padY,
         ContentMarginBottom = padY,
+        // The engine's 8 segments a corner show on the larger radii.
+        CornerDetail = Math.Clamp(radius / 3, 6, 20),
         AntiAliasing = true,
-        AntiAliasingSize = 1.5f,
+        AntiAliasingSize = 1f,
     };
 
-    /// <summary>Falls back to the engine font if bundled fonts did not import.</summary>
-    private static Fonts LoadFonts()
+    private static Fonts LoadFonts() => LoadSystemFonts() ?? LoadBundledFonts();
+
+    /// <summary>
+    /// San Francisco from the device, or null off iOS and where a file cannot be read or drawn. iOS keeps every weight of it in one
+    /// variable file, so a path that repeats is read once and the weights are picked from its axis.
+    /// </summary>
+    private static Fonts? LoadSystemFonts()
     {
-        Font Load(string name)
+        try
         {
-            var font = ResourceLoader.Exists(name) ? ResourceLoader.Load<FontFile>(name) : null;
-            if (font == null) GD.PushWarning("Launcher font missing, using the engine's: " + name);
-            return font ?? ThemeDB.FallbackFont;
+            var files = new Dictionary<string, FontFile>(StringComparer.Ordinal);
+            FontFile? Load(int style)
+            {
+                if (NativeUi.SystemFontPath(style) is not { } path) return null;
+                if (files.TryGetValue(path, out var known)) return known;
+                var font = new FontFile
+                {
+                    Data = System.IO.File.ReadAllBytes(path),
+                    Hinting = TextServer.Hinting.None,
+                    SubpixelPositioning = TextServer.SubpixelPositioning.OneQuarter,
+                };
+                return files[path] = font;
+            }
+            if (Load(0) is not { } regular || Load(1) is not { } semibold || Load(2) is not { } bold) return null;
+            // The optical size axis runs from text to display cuts; titles sit in between.
+            Font heading = Weight(bold, 700, opticalSize: 30);
+            Font body = Weight(regular, 400, opticalSize: 17);
+            Font bodyStrong = Weight(semibold, 600, opticalSize: 17);
+            foreach (Font font in new[] { heading, body, bodyStrong })
+            {
+                if (Draws(font)) continue;
+                GD.PushWarning("The system font cannot be drawn, using the bundled one.");
+                return null;
+            }
+            Font figures = Load(3) is { } mono && Weight(mono, 450) is { } monoFont && Draws(monoFont)
+                ? monoFont
+                : Weight(LoadBundledFont("res://fonts/AtkinsonHyperlegibleMono.ttf"), 450);
+            return new Fonts(heading, body, bodyStrong, figures);
         }
-        Font body = Load("res://fonts/AtkinsonHyperlegibleNext.ttf");
-        Font figures = Load("res://fonts/AtkinsonHyperlegibleMono.ttf");
+        catch (Exception error)
+        {
+            GD.PushWarning("System font not read, using the bundled one: " + error.Message);
+            return null;
+        }
+    }
+
+    /// <summary>The font measures a title and has outlines for it: a format the engine cannot read can report widths and draw nothing.</summary>
+    private static bool Draws(Font font)
+    {
+        const string sample = "Slay the Spire 2";
+        if (font.GetStringSize(sample, HorizontalAlignment.Left, -1, RowTitleSize).X <= 20f) return false;
+        TextServer server = TextServerManager.GetPrimaryInterface();
+        var rids = font.GetRids();
+        if (rids.Count == 0) return false;
+        Rid rid = rids[0];
+        var glyph = server.FontGetGlyphIndex(rid, RowTitleSize, sample[0], 0);
+        return glyph != 0 && server.FontGetGlyphContours(rid, RowTitleSize, glyph).TryGetValue("points", out Variant points) && points.AsVector3Array().Length > 0;
+    }
+
+    private static Font LoadBundledFont(string name)
+    {
+        var font = ResourceLoader.Exists(name) ? ResourceLoader.Load<FontFile>(name) : null;
+        if (font == null) GD.PushWarning("Launcher font missing, using the engine's: " + name);
+        return font ?? ThemeDB.FallbackFont;
+    }
+
+    /// <summary>Falls back to the engine font if bundled fonts did not import.</summary>
+    private static Fonts LoadBundledFonts()
+    {
+        Font body = LoadBundledFont("res://fonts/AtkinsonHyperlegibleNext.ttf");
+        Font figures = LoadBundledFont("res://fonts/AtkinsonHyperlegibleMono.ttf");
         return new Fonts(Weight(body, 700), Weight(body, 400), Weight(body, 650), Weight(figures, 450));
     }
 
-    private static Font Weight(Font font, int weight)
+    private static Font Weight(Font font, int weight, int? opticalSize = null)
     {
         if (font is not FontFile) return font;
-        long tag = TextServerManager.GetPrimaryInterface().NameToTag("wght");
-        return new FontVariation { BaseFont = font, VariationOpentype = new Godot.Collections.Dictionary { { tag, weight } } };
+        TextServer server = TextServerManager.GetPrimaryInterface();
+        var axes = new Godot.Collections.Dictionary { { server.NameToTag("wght"), weight } };
+        if (opticalSize is { } size) axes.Add(server.NameToTag("opsz"), size);
+        return new FontVariation { BaseFont = font, VariationOpentype = axes };
     }
 
     private static void StyleButton(Theme theme, string type, Color fill, Color border, Color text, int size, Color pressedFill, int borderWidth = 0)
@@ -370,19 +434,15 @@ public static class LauncherTheme
 
     private static void StyleRow(Theme theme)
     {
-        StyleBoxFlat Row(Color fill) => new()
-        {
-            BgColor = fill,
-            ContentMarginLeft = 0,
-            ContentMarginRight = 0,
-            ContentMarginTop = 0,
-            ContentMarginBottom = 0,
-        };
-        theme.SetStylebox("normal", RowButton, Row(Colors.Transparent));
-        theme.SetStylebox("hover", RowButton, Row(Colors.Transparent));
-        theme.SetStylebox("pressed", RowButton, Row(SurfaceElevated));
-        theme.SetStylebox("hover_pressed", RowButton, Row(SurfaceElevated));
-        theme.SetStylebox("focus", RowButton, new StyleBoxEmpty());
+        // The pressed fill sits inside the card, so it never crosses the card's rounded corners.
+        const int inset = 10;
+        var idle = new StyleBoxEmpty();
+        var pressed = Box(SurfaceElevated, Colors.Transparent, 0, CardRadius - inset, 0, 0);
+        pressed.ExpandMarginLeft = pressed.ExpandMarginTop = pressed.ExpandMarginRight = pressed.ExpandMarginBottom = -inset;
+        foreach (string state in new[] { "normal", "hover", "focus", "disabled" })
+            theme.SetStylebox(state, RowButton, idle);
+        theme.SetStylebox("pressed", RowButton, pressed);
+        theme.SetStylebox("hover_pressed", RowButton, pressed);
         foreach (string state in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color" })
             theme.SetColor(state, RowButton, Colors.Transparent);
         theme.SetFont("font", RowButton, BodyStrong);

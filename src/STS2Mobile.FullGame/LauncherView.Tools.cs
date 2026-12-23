@@ -17,6 +17,7 @@ public sealed partial class LauncherView
     private VBoxContainer _aboutSection = null!;
     private Button _unlockAll = null!;
     private Button _cancelUnlockAll = null!;
+    private bool _unlockAllDetailsOpen;
 
     public event Action? ToolsRequested;
     public event Action? UnlockAllRequested;
@@ -26,14 +27,14 @@ public sealed partial class LauncherView
     public event Action? StorePageRequested;
     public event Action? ReleasesPageRequested;
 
-    private Control[] CreateToolsControls(VBoxContainer page, VBoxContainer actions)
+    private Control[] CreateToolsControls(VBoxContainer page, Container actions)
     {
         _toolsSection = new VBoxContainer { Visible = false, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        _toolsSection.AddThemeConstantOverride("separation", 28);
+        _toolsSection.AddThemeConstantOverride("separation", 40);
         page.AddChild(_toolsSection);
 
         _aboutSection = new VBoxContainer { Visible = false, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        _aboutSection.AddThemeConstantOverride("separation", 28);
+        _aboutSection.AddThemeConstantOverride("separation", 40);
         page.AddChild(_aboutSection);
 
         _unlockAll = MakePrimaryAction(ToolsScreen.UnlockLabel, () => UnlockAllRequested?.Invoke());
@@ -52,37 +53,13 @@ public sealed partial class LauncherView
         _dynamicButtons.Clear();
         ClearChildren(_toolsSection);
 
-        var unlockAllCard = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Pass };
-        unlockAllCard.AddThemeStyleboxOverride("panel", LauncherTheme.CardBox(padX: 34, padY: 30));
-        var box = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        box.AddThemeConstantOverride("separation", 16);
-
-        var header = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        header.AddThemeConstantOverride("separation", 12);
-        var title = LauncherTheme.Text("Unlock all", LauncherTheme.BodyStrong, LauncherTheme.CardTitleSize, LauncherTheme.Ink);
-        title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        header.AddChild(title);
-        var (pillText, pillFill, pillFg) = state switch
-        {
-            UnlockAllState.Queued => ("Queued", LauncherTheme.AccentFill, LauncherTheme.Accent),
-            UnlockAllState.Unavailable => ("Unavailable", LauncherTheme.SurfaceElevated, LauncherTheme.InkTertiary),
-            _ => ("Ready", LauncherTheme.SuccessFill, LauncherTheme.SuccessText),
-        };
-        header.AddChild(LauncherControls.Pill(pillText, pillFill, pillFg));
-        box.AddChild(header);
-
-        string device = LauncherTheme.DeviceNoun();
-        string statusText = ToolsScreen.Status(state, device);
-        var body = LauncherTheme.Text(statusText, LauncherTheme.Body, LauncherTheme.SmallSize, LauncherTheme.InkSecondary);
-        body.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        body.AddThemeConstantOverride("line_spacing", 8);
-        box.AddChild(body);
-        unlockAllCard.AddChild(box);
-        _toolsSection.AddChild(unlockAllCard);
+        string statusText = ToolsScreen.Status(state, LauncherTheme.DeviceNoun());
+        if (!_refreshingTheme) _unlockAllDetailsOpen = false;
+        _toolsSection.AddChild(UnlockAllCard(state, statusText));
 
         var used = storage ?? new StorageBreakdown(0, 0, 0, 0);
         var storageGroup = LauncherControls.Section("Storage", out var storageRows,
-            "After the shader cache is cleared, the app prepares effects again when it is reopened. The game is not downloaded again.");
+            "Clearing the shader cache prepares effects again when you reopen the app. The game stays downloaded.");
         (string Label, long Bytes)[] breakdown =
         [
             ("Game files", used.GameBytes),
@@ -90,58 +67,31 @@ public sealed partial class LauncherView
             ("Save backups", used.SaveBackupsBytes),
             ("Shader cache", used.ShaderCacheBytes),
         ];
-        for (int i = 0; i < breakdown.Length; i++)
+        foreach (var (label, bytes) in breakdown)
         {
-            if (i > 0) storageRows.AddChild(LauncherControls.InsetDivider(32));
-            storageRows.AddChild(StorageMetricRow(breakdown[i].Label, AppStorage.FormatBytes(breakdown[i].Bytes)));
+            storageRows.AddChild(MetricRow(label, AppStorage.FormatBytes(bytes)));
+            storageRows.AddChild(LauncherControls.InsetDivider());
         }
-        storageRows.AddChild(LauncherControls.InsetDivider(32));
-        var clearCacheRow = LauncherControls.MakeGroupedRow(
-            ToolsScreen.ClearShaderCacheLabel,
-            ToolsScreen.ClearShaderCacheLabel,
-            "Prepares effects again at the next start, with no new download",
-            used.ShaderCacheBytes > 0 ? AppStorage.FormatBytes(used.ShaderCacheBytes) : "Empty",
-            used.ShaderCacheBytes > 0 ? LauncherTheme.InkSecondary : LauncherTheme.InkTertiary,
-            LauncherIconKind.Refresh, LauncherTheme.NeutralWell, LauncherTheme.OnAccent,
-            disclosure: false, destructive: false,
-            () => ClearShaderCacheRequested?.Invoke(), out var clearCacheBtn);
-        storageRows.AddChild(clearCacheRow);
+        storageRows.AddChild(LauncherControls.MakeGroupedRow(
+            ToolsScreen.ClearShaderCacheLabel, ToolsScreen.ClearShaderCacheLabel, null, null, null,
+            icon: null, iconTint: null, disclosure: false, destructive: false,
+            () => ClearShaderCacheRequested?.Invoke(), out var clearCacheBtn, titleColor: LauncherTheme.Accent));
         _dynamicButtons.Add(clearCacheBtn);
         _toolsSection.AddChild(storageGroup);
 
-        var recovery = LauncherControls.Section("Recovery", out var recRows);
-        var backupsRow = LauncherControls.MakeGroupedRow(
-            BackupsButtonLabel,
-            "Save backups",
-            "Back up, export, import, and restore local saves",
-            backupCount == 0 ? "None" : $"{backupCount} saved",
-            backupCount > 0 ? LauncherTheme.InkSecondary : LauncherTheme.InkTertiary,
-            LauncherIconKind.Backup, LauncherTheme.NeutralWell, LauncherTheme.OnAccent,
-            disclosure: true, destructive: false,
-            () => BackupsRequested?.Invoke(BackupsOrigin.Tools), out var backupsBtn);
-        recRows.AddChild(backupsRow);
+        var files = LauncherControls.Section(null, out var fileRows, canShareLog ? ToolsScreen.ShareGameLogFooter : null);
+        fileRows.AddChild(LauncherControls.MakeGroupedRow(
+            BackupsButtonLabel, BackupsButtonLabel, null,
+            backupCount == 0 ? "None" : $"{backupCount} saved", null,
+            LauncherIconKind.Backup, null, disclosure: true, destructive: false,
+            () => BackupsRequested?.Invoke(BackupsOrigin.Tools), out var backupsBtn));
         _dynamicButtons.Add(backupsBtn);
-        _toolsSection.AddChild(recovery);
-
-        var diagnostics = LauncherControls.Section("Diagnostics", out var diagRows);
         if (canShareLog)
         {
-            var logRow = LauncherControls.MakeGroupedRow(
-                ToolsScreen.ShareGameLogLabel,
-                ToolsScreen.ShareGameLogLabel,
-                "Last game launch's log (with watch.log if present). Includes your Steam account number.",
-                null, null,
-                LauncherIconKind.Tools, LauncherTheme.Accent, LauncherTheme.OnAccent,
-                disclosure: false, destructive: false,
-                () => GameLogShareRequested?.Invoke(), out var logBtn);
-            diagRows.AddChild(logRow);
-            _dynamicButtons.Add(logBtn);
+            fileRows.AddChild(LauncherControls.InsetDivider(LauncherControls.IconTextInset));
+            fileRows.AddChild(MakeShareLogRow());
         }
-        else
-        {
-            diagRows.AddChild(StorageMetricRow(ToolsScreen.ShareGameLogLabel, "No log yet"));
-        }
-        _toolsSection.AddChild(diagnostics);
+        _toolsSection.AddChild(files);
 
         var visible = new List<Control> { _toolsSection };
         if (state == UnlockAllState.Offered) visible.Add(_unlockAll);
@@ -151,22 +101,68 @@ public sealed partial class LauncherView
         _lastDynamicRebuild = () => ShowTools(state, backupCount, storage, canShareLog);
     }
 
-    private static Control StorageMetricRow(string label, string value)
+    /// <summary>What Unlock all does in a line, with the whole of it under Details. Its button is in the dock.</summary>
+    private PanelContainer UnlockAllCard(UnlockAllState state, string statusText)
+    {
+        var box = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        box.AddThemeConstantOverride("separation", 10);
+
+        var header = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
+        header.AddThemeConstantOverride("separation", 20);
+        header.AddChild(LauncherTheme.Text(ToolsScreen.UnlockLabel, LauncherTheme.BodyStrong, LauncherTheme.CardTitleSize, LauncherTheme.Ink));
+        if (state == UnlockAllState.Queued) header.AddChild(LauncherControls.Pill("Queued", LauncherTheme.AccentFill, LauncherTheme.Accent));
+        else if (state == UnlockAllState.Unavailable) header.AddChild(LauncherControls.Pill("Unavailable", LauncherTheme.SurfaceElevated, LauncherTheme.InkSecondary));
+        box.AddChild(header);
+
+        var summary = LauncherTheme.Text(ToolsScreen.Summary(state), LauncherTheme.Body, LauncherTheme.BodySize, LauncherTheme.InkSecondary);
+        summary.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        box.AddChild(summary);
+
+        var full = LauncherTheme.Text(statusText, LauncherTheme.Body, LauncherTheme.SmallSize, LauncherTheme.InkSecondary);
+        full.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        full.AddThemeConstantOverride("line_spacing", 8);
+        var padded = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        padded.AddThemeConstantOverride("margin_bottom", 24);
+        padded.AddChild(full);
+        box.AddChild(LauncherControls.MakeDetails(padded, _unlockAllDetailsOpen, open => _unlockAllDetailsOpen = open, out var detailsBtn));
+        _dynamicButtons.Add(detailsBtn);
+
+        PanelContainer card = LauncherControls.Card(box);
+        // The Details button brings its own room below its text.
+        var edge = LauncherTheme.CardBox();
+        edge.ContentMarginBottom = 6;
+        card.AddThemeStyleboxOverride("panel", edge);
+        return card;
+    }
+
+    private Control MakeShareLogRow()
+    {
+        Control row = LauncherControls.MakeGroupedRow(
+            ToolsScreen.ShareGameLogLabel, ToolsScreen.ShareGameLogLabel, null, null, null,
+            LauncherIconKind.Share, null, disclosure: false, destructive: false,
+            () => GameLogShareRequested?.Invoke(), out var button);
+        _dynamicButtons.Add(button);
+        return row;
+    }
+
+    /// <summary>A name and its value in a card, with nothing to press.</summary>
+    private static MarginContainer MetricRow(string label, string value, bool wrapLabel = false)
     {
         var pad = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        pad.AddThemeConstantOverride("margin_left", 32);
-        pad.AddThemeConstantOverride("margin_right", 32);
-        pad.AddThemeConstantOverride("margin_top", 20);
-        pad.AddThemeConstantOverride("margin_bottom", 20);
+        pad.AddThemeConstantOverride("margin_left", LauncherTheme.CardPadding);
+        pad.AddThemeConstantOverride("margin_right", LauncherTheme.CardPadding);
+        pad.AddThemeConstantOverride("margin_top", 26);
+        pad.AddThemeConstantOverride("margin_bottom", 26);
         var line = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
-        line.AddThemeConstantOverride("separation", 20);
-        var nameLbl = LauncherTheme.Text(label, LauncherTheme.Body, LauncherTheme.SmallSize, LauncherTheme.Ink);
-        nameLbl.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        line.AddChild(nameLbl);
-        var valLbl = LauncherTheme.Text(value, LauncherTheme.Figures, LauncherTheme.SmallSize, LauncherTheme.InkSecondary);
-        valLbl.HorizontalAlignment = HorizontalAlignment.Right;
-        valLbl.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        line.AddChild(valLbl);
+        line.AddThemeConstantOverride("separation", 24);
+        var name = LauncherTheme.Text(label, LauncherTheme.Body, LauncherTheme.BodySize, LauncherTheme.Ink);
+        name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        if (wrapLabel) name.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        line.AddChild(name);
+        var figure = LauncherTheme.Text(value, LauncherTheme.Body, LauncherTheme.BodySize, LauncherTheme.InkSecondary);
+        figure.HorizontalAlignment = HorizontalAlignment.Right;
+        figure.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        line.AddChild(figure);
         pad.AddChild(line);
         return pad;
     }
@@ -176,93 +172,58 @@ public sealed partial class LauncherView
         _dynamicButtons.Clear();
         ClearChildren(_aboutSection);
 
-        var appCard = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Pass };
-        appCard.AddThemeStyleboxOverride("panel", LauncherTheme.CardBox(padX: 34, padY: 30));
         var idBox = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        idBox.AddThemeConstantOverride("separation", 14);
-        var top = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        top.AddThemeConstantOverride("separation", 14);
-        var appTitle = LauncherTheme.Text(AppName, LauncherTheme.Heading, 64, LauncherTheme.Ink);
-        appTitle.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        top.AddChild(appTitle);
+        idBox.AddThemeConstantOverride("separation", 16);
+        var top = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
+        top.AddThemeConstantOverride("separation", 20);
+        top.AddChild(LauncherTheme.Text(AppName, LauncherTheme.BodyStrong, LauncherTheme.CardTitleSize, LauncherTheme.Ink));
         if (version is { } known)
             top.AddChild(LauncherControls.Pill(known.Build == known.Version ? $"v{known.Version}" : $"v{known.Version} ({known.Build})",
                 LauncherTheme.SurfaceElevated, LauncherTheme.InkSecondary));
         idBox.AddChild(top);
-        var fanNote = LauncherTheme.Text(
-            "An unofficial fan project, not made or endorsed by Mega Crit. This app holds none of the game: it downloads Slay the Spire 2 from Steam after you sign in with an account that owns it.",
-            LauncherTheme.Body, LauncherTheme.SmallSize, LauncherTheme.InkSecondary);
-        fanNote.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        fanNote.AddThemeConstantOverride("line_spacing", 8);
-        idBox.AddChild(fanNote);
-        appCard.AddChild(idBox);
-        _aboutSection.AddChild(appCard);
+        idBox.AddChild(AboutText(
+            "An unofficial fan project, not made or endorsed by Mega Crit. This app holds none of the game: it downloads Slay the Spire 2 from Steam after you sign in with an account that owns it."));
+        _aboutSection.AddChild(LauncherControls.Card(idBox));
 
-        var privacy = LauncherControls.Section("Privacy & network", out var privRows);
-        var privPad = new MarginContainer();
-        privPad.AddThemeConstantOverride("margin_left", 32);
-        privPad.AddThemeConstantOverride("margin_right", 32);
-        privPad.AddThemeConstantOverride("margin_top", 24);
-        privPad.AddThemeConstantOverride("margin_bottom", 24);
-        var privText = LauncherTheme.Text(
-            AboutScreen.Privacy(LauncherTheme.DeviceNoun()),
-            LauncherTheme.Body, LauncherTheme.SmallSize, LauncherTheme.InkSecondary);
-        privText.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        privText.AddThemeConstantOverride("line_spacing", 8);
-        privPad.AddChild(privText);
-        privRows.AddChild(privPad);
-        _aboutSection.AddChild(privacy);
-
-        var links = LauncherControls.Section("Links", out var linkRows);
-        var storeRow = LauncherControls.MakeGroupedRow(
-            AboutScreen.StoreLabel,
-            AboutScreen.StoreLabel,
-            "Opens store.steampowered.com in your browser after you confirm",
-            null, null,
-            LauncherIconKind.ExternalLink, LauncherTheme.Accent, LauncherTheme.OnAccent,
-            disclosure: true, destructive: false,
-            () => StorePageRequested?.Invoke(), out var storeBtn);
-        linkRows.AddChild(storeRow);
+        var links = LauncherControls.Section(null, out var linkRows, "Links open in your browser after you confirm.");
+        linkRows.AddChild(LauncherControls.MakeGroupedRow(
+            AboutScreen.StoreLabel, AboutScreen.StoreLabel, null, null, null,
+            LauncherIconKind.ExternalLink, null, disclosure: false, destructive: false,
+            () => StorePageRequested?.Invoke(), out var storeBtn));
         _dynamicButtons.Add(storeBtn);
-        linkRows.AddChild(LauncherControls.InsetDivider(134));
-        var releasesRow = LauncherControls.MakeGroupedRow(
-            AboutScreen.ReleasesLabel,
-            AboutScreen.ReleasesLabel,
-            "Newer versions and what changed. Opens github.com in your browser after you confirm",
-            null, null,
-            LauncherIconKind.ExternalLink, LauncherTheme.Accent, LauncherTheme.OnAccent,
-            disclosure: true, destructive: false,
-            () => ReleasesPageRequested?.Invoke(), out var releasesBtn);
-        linkRows.AddChild(releasesRow);
+        linkRows.AddChild(LauncherControls.InsetDivider(LauncherControls.IconTextInset));
+        linkRows.AddChild(LauncherControls.MakeGroupedRow(
+            AboutScreen.ReleasesLabel, AboutScreen.ReleasesLabel, null, null, null,
+            LauncherIconKind.ExternalLink, null, disclosure: false, destructive: false,
+            () => ReleasesPageRequested?.Invoke(), out var releasesBtn));
         _dynamicButtons.Add(releasesBtn);
         _aboutSection.AddChild(links);
 
-        var licenses = LauncherControls.Section(AboutScreen.NoticesHeading, out var licRows, AboutScreen.NoticesFooter);
+        var privacy = LauncherControls.Section("Privacy & network", out var privacyRows);
+        var privacyPad = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        foreach (string side in new[] { "margin_left", "margin_top", "margin_right", "margin_bottom" })
+            privacyPad.AddThemeConstantOverride(side, 36);
+        privacyPad.AddChild(AboutText(AboutScreen.Privacy(LauncherTheme.DeviceNoun())));
+        privacyRows.AddChild(privacyPad);
+        _aboutSection.AddChild(privacy);
+
+        var licenses = LauncherControls.Section(AboutScreen.NoticesHeading, out var licenseRows, AboutScreen.NoticesFooter);
         for (int i = 0; i < AboutScreen.Notices.Count; i++)
         {
-            if (i > 0) licRows.AddChild(LauncherControls.InsetDivider(32));
+            if (i > 0) licenseRows.AddChild(LauncherControls.InsetDivider());
             var (component, license) = AboutScreen.Notices[i];
-            var pad = new MarginContainer();
-            pad.AddThemeConstantOverride("margin_left", 32);
-            pad.AddThemeConstantOverride("margin_right", 32);
-            pad.AddThemeConstantOverride("margin_top", 18);
-            pad.AddThemeConstantOverride("margin_bottom", 18);
-            var line = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-            line.AddThemeConstantOverride("separation", 20);
-            var compLbl = LauncherTheme.Text(component, LauncherTheme.Body, LauncherTheme.CaptionSize, LauncherTheme.Ink);
-            compLbl.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-            compLbl.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-            line.AddChild(compLbl);
-            var termLbl = LauncherTheme.Text(license, LauncherTheme.Figures, LauncherTheme.CaptionSize, LauncherTheme.InkSecondary);
-            termLbl.HorizontalAlignment = HorizontalAlignment.Right;
-            termLbl.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-            line.AddChild(termLbl);
-            pad.AddChild(line);
-            licRows.AddChild(pad);
+            licenseRows.AddChild(MetricRow(component, license, wrapLabel: true));
         }
         _aboutSection.AddChild(licenses);
 
         Show(null, "", form: false, navTitle: AboutScreen.Heading, visible: [_aboutSection, _back], logOverride: AboutScreen.Status(version, LauncherTheme.DeviceNoun()));
         _lastDynamicRebuild = () => ShowAbout(version);
+    }
+    private static Label AboutText(string text)
+    {
+        var label = LauncherTheme.Text(text, LauncherTheme.Body, LauncherTheme.SmallSize, LauncherTheme.InkSecondary);
+        label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        label.AddThemeConstantOverride("line_spacing", 8);
+        return label;
     }
 }

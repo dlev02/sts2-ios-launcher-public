@@ -8,8 +8,8 @@ using STS2Mobile.Platform;
 namespace STS2Mobile.FullGame;
 
 /// <summary>
-/// Mods screen: the mods switch, the pending-changes notice, a card per mod with its switch, type and dependency fix,
-/// the Workshop actions as rows in "Get mods", and Apply changes and Import from Files in the dock.
+/// Mods screen: the mods switch, the pending-changes notice, the Workshop actions, a row per mod with its switch, type, delete and
+/// dependency fix, and Apply changes and Import from Files in the dock.
 /// </summary>
 public sealed partial class LauncherView
 {
@@ -25,10 +25,10 @@ public sealed partial class LauncherView
     public event Action<string>? ModDependenciesRequested;
     public event Action? GameLogShareRequested;
 
-    private Control[] CreateModControls(VBoxContainer page, VBoxContainer actions)
+    private Control[] CreateModControls(VBoxContainer page, Container actions)
     {
         _modsSection = new VBoxContainer { Visible = false, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        _modsSection.AddThemeConstantOverride("separation", 28);
+        _modsSection.AddThemeConstantOverride("separation", 40);
         page.AddChild(_modsSection);
 
         _modApply = MakePrimaryAction("Apply changes", () => ModChangesApplyRequested?.Invoke());
@@ -50,29 +50,21 @@ public sealed partial class LauncherView
         _dynamicButtons.Clear();
         ClearChildren(_modsSection);
 
-        var modLoaderGroup = LauncherControls.Section("Mod loader", out var modLoaderRows,
-            enabled
-                ? "Mods are enabled. With mods on, the game plays from a separate modded saves folder."
-                : "Mods are disabled. Your imported mods stay saved here for later.");
-        var modLoaderToggle = LauncherControls.MakeToggleRow(
+        var loaderGroup = LauncherControls.Section(null, out var loaderRows,
+            enabled ? "With mods on, the game plays from a separate modded saves folder." : "Your imported mods stay here for later.");
+        loaderRows.AddChild(LauncherControls.MakeToggleRow(
             enabled ? "Turn mods off" : "Turn mods on",
-            "Enable mods",
-            enabled ? "Active on launch" : "Start unmodded",
-            enabled,
-            LauncherIconKind.Mods,
-            enabled ? LauncherTheme.Success : LauncherTheme.NeutralWell,
-            LauncherTheme.OnAccent,
-            () => ModsToggleRequested?.Invoke(), out var masterBtn);
-        modLoaderRows.AddChild(modLoaderToggle);
+            "Enable mods", null, enabled, LauncherIconKind.Mods,
+            () => ModsToggleRequested?.Invoke(), out var masterBtn));
         _dynamicButtons.Add(masterBtn);
-        _modsSection.AddChild(modLoaderGroup);
+        _modsSection.AddChild(loaderGroup);
 
         if (refusal != null)
         {
             _modsSection.AddChild(LauncherControls.MakeCalloutCard(
                 "Mods could not be prepared",
                 refusal + "\nTurn off or delete the affected mod, or disable mods above to play.",
-                LauncherIconKind.Error, LauncherTheme.DestructiveFill, LauncherTheme.DestructiveText));
+                LauncherIconKind.Error, LauncherTheme.Destructive));
         }
         else if (pending)
         {
@@ -81,78 +73,65 @@ public sealed partial class LauncherView
                 reopenToApply
                     ? "Changes are saved. Apply changes below asks you to close the app; they take effect when you open it again."
                     : "Changes are saved. They take effect when you press Play.",
-                LauncherIconKind.Refresh, LauncherTheme.AccentFill, LauncherTheme.Accent));
+                LauncherIconKind.Refresh, LauncherTheme.Accent));
         }
 
         if (lastStartStopped != null)
         {
             _modsSection.AddChild(LauncherControls.MakeCalloutCard(
                 "Last start stopped early", lastStartStopped,
-                LauncherIconKind.Error, LauncherTheme.DestructiveFill, LauncherTheme.DestructiveText));
+                LauncherIconKind.Error, LauncherTheme.Destructive));
         }
 
         if (lastStartRefused != null)
         {
             _modsSection.AddChild(LauncherControls.MakeCalloutCard(
                 "Blocked network connections", lastStartRefused,
-                LauncherIconKind.Warning, LauncherTheme.AccentFill, LauncherTheme.Accent));
+                LauncherIconKind.Warning, LauncherTheme.Accent));
         }
 
         if (signInNote != null)
         {
             _modsSection.AddChild(LauncherControls.MakeCalloutCard(
                 "Steam sign-in unlocked", signInNote,
-                LauncherIconKind.Warning, LauncherTheme.DestructiveFill, LauncherTheme.DestructiveText));
+                LauncherIconKind.Warning, LauncherTheme.Destructive));
         }
 
-        // Keep Get mods above the installed list so Browse Steam Workshop and Check Workshop updates stay reachable without scrolling past every mod.
-        var sourcesGroup = LauncherControls.Section("Get mods", out var sourceRows);
-        var workshopRow = LauncherControls.MakeGroupedRow(
-            "Browse Steam Workshop",
-            "Browse Steam Workshop",
-            "Search, subscriptions, and direct installs",
-            null, null,
-            LauncherIconKind.Workshop, LauncherTheme.Accent, LauncherTheme.OnAccent,
-            disclosure: true, destructive: false,
-            () => WorkshopRequested?.Invoke(), out var workshopBtn);
-        sourceRows.AddChild(workshopRow);
+        // The Workshop rows stay above the installed list so Browse Steam Workshop and Check Workshop updates stay reachable without scrolling past every mod.
+        var sourcesGroup = LauncherControls.Section(null, out var sourceRows);
+        sourceRows.AddChild(LauncherControls.MakeGroupedRow(
+            "Browse Steam Workshop", "Browse Steam Workshop", null, null, null,
+            LauncherIconKind.Workshop, null, disclosure: true, destructive: false,
+            () => WorkshopRequested?.Invoke(), out var workshopBtn));
         _dynamicButtons.Add(workshopBtn);
 
         if (fromWorkshop)
         {
-            sourceRows.AddChild(LauncherControls.InsetDivider(134));
-            var updatesRow = LauncherControls.MakeGroupedRow(
-                "Check Workshop updates",
-                "Check Workshop updates",
-                "Check installed Workshop mods for updates",
-                null, null,
-                LauncherIconKind.Refresh, LauncherTheme.NeutralWell, LauncherTheme.OnAccent,
-                disclosure: true, destructive: false,
-                () => WorkshopUpdatesRequested?.Invoke(), out var updatesBtn);
-            sourceRows.AddChild(updatesRow);
+            sourceRows.AddChild(LauncherControls.InsetDivider(LauncherControls.IconTextInset));
+            sourceRows.AddChild(LauncherControls.MakeGroupedRow(
+                "Check Workshop updates", "Check Workshop updates", null, null, null,
+                LauncherIconKind.Refresh, null, disclosure: false, destructive: false,
+                () => WorkshopUpdatesRequested?.Invoke(), out var updatesBtn));
             _dynamicButtons.Add(updatesBtn);
         }
         _modsSection.AddChild(sourcesGroup);
 
         if (mods.Count == 0)
         {
-            var emptyCard = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Pass };
-            emptyCard.AddThemeStyleboxOverride("panel", LauncherTheme.CardBox(padX: 34, padY: 32));
             var col = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             col.AddThemeConstantOverride("separation", 10);
             col.AddChild(LauncherTheme.Text("No mods installed", LauncherTheme.BodyStrong, LauncherTheme.RowTitleSize, LauncherTheme.Ink));
-            var hint = LauncherTheme.Text("Import a mod .zip from Files below, or browse the Steam Workshop above.", LauncherTheme.Body, LauncherTheme.SmallSize, LauncherTheme.InkSecondary);
+            var hint = LauncherTheme.Text("Import a mod .zip from Files, or browse the Steam Workshop.", LauncherTheme.Body, LauncherTheme.SmallSize, LauncherTheme.InkSecondary);
             hint.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             col.AddChild(hint);
-            emptyCard.AddChild(col);
-            _modsSection.AddChild(emptyCard);
+            _modsSection.AddChild(LauncherControls.Card(col));
         }
         else
         {
             var listGroup = LauncherControls.Section($"Installed mods ({mods.Count})", out var listRows);
             for (int i = 0; i < mods.Count; i++)
             {
-                if (i > 0) listRows.AddChild(LauncherControls.InsetDivider(32));
+                if (i > 0) listRows.AddChild(LauncherControls.InsetDivider());
                 listRows.AddChild(ModCardRow(mods[i]));
             }
             _modsSection.AddChild(listGroup);
@@ -160,17 +139,8 @@ public sealed partial class LauncherView
 
         if (canShareLog)
         {
-            var problemsGroup = LauncherControls.Section("Mod problems", out var problemRows);
-            var logRow = LauncherControls.MakeGroupedRow(
-                ToolsScreen.ShareGameLogLabel,
-                ToolsScreen.ShareGameLogLabel,
-                "The log from the last game launch (plus watch.log if present), which a mod's author asks for first. It shows your Steam account number.",
-                null, null,
-                LauncherIconKind.Tools, LauncherTheme.NeutralWell, LauncherTheme.OnAccent,
-                disclosure: false, destructive: false,
-                () => GameLogShareRequested?.Invoke(), out var logBtn);
-            problemRows.AddChild(logRow);
-            _dynamicButtons.Add(logBtn);
+            var problemsGroup = LauncherControls.Section(null, out var problemRows, "A mod's author asks for this first. " + ToolsScreen.ShareGameLogFooter);
+            problemRows.AddChild(MakeShareLogRow());
             _modsSection.AddChild(problemsGroup);
         }
 
@@ -200,10 +170,10 @@ public sealed partial class LauncherView
     private Control ModCardRow(ModLibraryItem mod)
     {
         var wrap = new MarginContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        wrap.AddThemeConstantOverride("margin_left", 32);
-        wrap.AddThemeConstantOverride("margin_right", 32);
-        wrap.AddThemeConstantOverride("margin_top", 24);
-        wrap.AddThemeConstantOverride("margin_bottom", 24);
+        wrap.AddThemeConstantOverride("margin_left", LauncherTheme.CardPadding);
+        wrap.AddThemeConstantOverride("margin_right", LauncherTheme.CardPadding);
+        wrap.AddThemeConstantOverride("margin_top", 22);
+        wrap.AddThemeConstantOverride("margin_bottom", 22);
 
         var col = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         col.AddThemeConstantOverride("separation", 16);
@@ -218,11 +188,10 @@ public sealed partial class LauncherView
         var nameRow = new HFlowContainer();
         nameRow.AddThemeConstantOverride("h_separation", 12);
         nameRow.AddThemeConstantOverride("v_separation", 8);
-        var name = LauncherTheme.Text(mod.Name, LauncherTheme.BodyStrong, LauncherTheme.RowTitleSize, LauncherTheme.Ink);
+        var name = LauncherTheme.Text(mod.Name, LauncherTheme.Body, LauncherTheme.RowTitleSize, LauncherTheme.Ink);
         nameRow.AddChild(name);
         nameRow.AddChild(LauncherControls.Pill(mod.HasCode ? "Code" : "Pack",
-            mod.HasCode ? LauncherTheme.AccentFill : LauncherTheme.SurfaceElevated,
-            mod.HasCode ? LauncherTheme.Accent : LauncherTheme.InkSecondary));
+            LauncherTheme.SurfaceElevated, LauncherTheme.InkSecondary));
         titleCol.AddChild(nameRow);
 
         var st = LauncherTheme.Text(mod.Status, LauncherTheme.Body, LauncherTheme.CaptionSize, mod.Refused ? LauncherTheme.DestructiveText : LauncherTheme.InkSecondary);
@@ -230,28 +199,18 @@ public sealed partial class LauncherView
         titleCol.AddChild(st);
         topRow.AddChild(titleCol);
 
+        Button delete = LauncherControls.MakeIconButton("Delete " + id, LauncherIconKind.Trash, 54, LauncherTheme.InkTertiary, () =>
+        {
+            DeviceHaptics.Warning();
+            ModDeleteRequested?.Invoke(id);
+        });
+        topRow.AddChild(delete);
+        _dynamicButtons.Add(delete);
         if (!mod.Refused)
         {
-            var toggleBtn = new Button
-            {
-                Text = (mod.On ? "Turn off " : "Turn on ") + id,
-                ThemeTypeVariation = LauncherTheme.RowButton,
-                CustomMinimumSize = new Vector2(144, LauncherTheme.MinTouchTarget),
-                SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
-                MouseFilter = Control.MouseFilterEnum.Pass,
-                FocusMode = Control.FocusModeEnum.None,
-            };
-            toggleBtn.Pressed += () =>
-            {
-                DeviceHaptics.Selection();
-                ModSwitchRequested?.Invoke(id);
-            };
-            var sw = LauncherControls.MakeSwitchVisual(mod.On);
-            sw.AnchorLeft = 0.5f; sw.AnchorRight = 0.5f; sw.AnchorTop = 0.5f; sw.AnchorBottom = 0.5f;
-            sw.OffsetLeft = -64; sw.OffsetRight = 64; sw.OffsetTop = -38; sw.OffsetBottom = 38;
-            toggleBtn.AddChild(sw);
-            topRow.AddChild(toggleBtn);
-            _dynamicButtons.Add(toggleBtn);
+            Button toggle = LauncherControls.MakeSwitchButton((mod.On ? "Turn off " : "Turn on ") + id, mod.On, () => ModSwitchRequested?.Invoke(id));
+            topRow.AddChild(toggle);
+            _dynamicButtons.Add(toggle);
         }
         col.AddChild(topRow);
 
@@ -287,28 +246,11 @@ public sealed partial class LauncherView
                 LauncherTheme.Accent,
                 LauncherIconKind.Check,
                 expandFill: true,
-                warningHaptic: false,
                 () => ModDependenciesRequested?.Invoke(id),
                 out var fixBtn);
             col.AddChild(fixControl);
             _dynamicButtons.Add(fixBtn);
-            col.AddChild(LauncherControls.InsetDivider(0));
         }
-
-        var deleteRow = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, Alignment = BoxContainer.AlignmentMode.End };
-        var delControl = LauncherControls.MakeActionPillButton(
-            "Delete " + id,
-            "Delete " + mod.Name,
-            LauncherTheme.DestructiveFill,
-            LauncherTheme.DestructiveText,
-            LauncherIconKind.Trash,
-            expandFill: false,
-            warningHaptic: true,
-            () => ModDeleteRequested?.Invoke(id),
-            out var delBtn);
-        deleteRow.AddChild(delControl);
-        _dynamicButtons.Add(delBtn);
-        col.AddChild(deleteRow);
 
         wrap.AddChild(col);
         return wrap;

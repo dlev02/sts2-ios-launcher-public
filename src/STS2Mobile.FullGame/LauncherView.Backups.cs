@@ -36,10 +36,10 @@ public sealed partial class LauncherView
     public event Action? BackupRestoreRequested;
     public event Action? BackupDeleteRequested;
 
-    private Control[] CreateBackupControls(VBoxContainer page, VBoxContainer actions)
+    private Control[] CreateBackupControls(VBoxContainer page, Container actions)
     {
         _backupsSection = new VBoxContainer { Visible = false, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        _backupsSection.AddThemeConstantOverride("separation", 28);
+        _backupsSection.AddThemeConstantOverride("separation", 40);
         page.AddChild(_backupsSection);
 
         _backupRestore = MakePrimaryAction(RestoreBackupLabel, () => BackupRestoreRequested?.Invoke());
@@ -57,45 +57,29 @@ public sealed partial class LauncherView
         _dynamicButtons.Clear();
         ClearChildren(_backupsSection);
 
-        var actionsGroup = LauncherControls.Section("Actions", out var actionRows);
-        var manualRow = LauncherControls.MakeGroupedRow(
-            BackupNowLabel,
-            BackupNowLabel,
-            "Save a local snapshot of your current saves",
-            null, null,
-            LauncherIconKind.Backup, LauncherTheme.Accent, LauncherTheme.OnAccent,
-            disclosure: false, destructive: false,
-            () => BackupNowRequested?.Invoke(), out var manualBtn);
-        actionRows.AddChild(manualRow);
+        var actionsGroup = LauncherControls.Section(null, out var actionRows,
+            canImport ? "Export and Import use a .zip in Files. Importing backs up your current saves first." : canShare ? "Export makes a .zip of your saves for Files." : null);
+        actionRows.AddChild(LauncherControls.MakeGroupedRow(
+            BackupNowLabel, BackupNowLabel, null, null, null,
+            LauncherIconKind.Backup, LauncherTheme.Accent, disclosure: false, destructive: false,
+            () => BackupNowRequested?.Invoke(), out var manualBtn));
         _dynamicButtons.Add(manualBtn);
-
         if (canShare)
         {
-            actionRows.AddChild(LauncherControls.InsetDivider(134));
-            var exportRow = LauncherControls.MakeGroupedRow(
-                ExportSavesLabel,
-                ExportSavesLabel,
-                "Zip your local saves and share or save to Files",
-                null, null,
-                LauncherIconKind.CloudUpload, LauncherTheme.Success, LauncherTheme.OnAccent,
-                disclosure: false, destructive: false,
-                () => SaveExportRequested?.Invoke(), out var exportBtn);
-            actionRows.AddChild(exportRow);
+            actionRows.AddChild(LauncherControls.InsetDivider(LauncherControls.IconTextInset));
+            actionRows.AddChild(LauncherControls.MakeGroupedRow(
+                ExportSavesLabel, ExportSavesLabel, null, null, null,
+                LauncherIconKind.Share, null, disclosure: false, destructive: false,
+                () => SaveExportRequested?.Invoke(), out var exportBtn));
             _dynamicButtons.Add(exportBtn);
         }
-
         if (canImport)
         {
-            actionRows.AddChild(LauncherControls.InsetDivider(134));
-            var importRow = LauncherControls.MakeGroupedRow(
-                ImportSavesLabel,
-                ImportSavesLabel,
-                "Import a saves .zip from Files (backs up current saves first)",
-                null, null,
-                LauncherIconKind.CloudDownload, LauncherTheme.NeutralWell, LauncherTheme.OnAccent,
-                disclosure: true, destructive: false,
-                () => SaveImportRequested?.Invoke(), out var importBtn);
-            actionRows.AddChild(importRow);
+            actionRows.AddChild(LauncherControls.InsetDivider(LauncherControls.IconTextInset));
+            actionRows.AddChild(LauncherControls.MakeGroupedRow(
+                ImportSavesLabel, ImportSavesLabel, null, null, null,
+                LauncherIconKind.Import, null, disclosure: false, destructive: false,
+                () => SaveImportRequested?.Invoke(), out var importBtn));
             _dynamicButtons.Add(importBtn);
         }
         _backupsSection.AddChild(actionsGroup);
@@ -106,36 +90,31 @@ public sealed partial class LauncherView
         }
         else if (backups.Count == 0)
         {
-            var card = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Pass };
-            card.AddThemeStyleboxOverride("panel", LauncherTheme.CardBox(padX: 36, padY: 36));
             var col = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-            col.AddThemeConstantOverride("separation", 14);
-            col.AddChild(LauncherIcons.Badge(LauncherIconKind.Backup, LauncherTheme.NeutralWell, LauncherTheme.OnAccent, 88, 46));
+            col.AddThemeConstantOverride("separation", 10);
             col.AddChild(LauncherTheme.Text("No backups yet", LauncherTheme.BodyStrong, LauncherTheme.RowTitleSize, LauncherTheme.Ink));
             var desc = LauncherTheme.Text(
-                "Use Back up saves now above, or let automatic backups run before Cloud Get, Cloud Send, branch switches, Unlock all, Restore, and Import.",
+                "The app also backs up by itself before a Cloud Get or Send, a branch switch, Unlock all, Restore and Import.",
                 LauncherTheme.Body, LauncherTheme.SmallSize, LauncherTheme.InkSecondary);
             desc.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             col.AddChild(desc);
-            card.AddChild(col);
-            _backupsSection.AddChild(card);
+            _backupsSection.AddChild(LauncherControls.Card(col));
         }
         else
         {
             var section = LauncherControls.Section($"Available backups ({backups.Count})", out var rows,
-                "Restoring any backup automatically saves a copy of your current saves first, so you can always go back.");
+                "Restoring a backup saves a copy of your current saves first.");
             for (int i = 0; i < backups.Count; i++)
             {
                 var entry = backups[i];
-                if (i > 0) rows.AddChild(LauncherControls.InsetDivider(134));
+                if (i > 0) rows.AddChild(LauncherControls.InsetDivider());
                 string id = entry.Id;
                 string title = SaveBackupStore.DescribeKind(entry.Kind);
                 string subtitle = $"{entry.CreatedUtc.ToLocalTime():yyyy-MM-dd HH:mm} - {entry.Profiles} {(entry.Profiles == 1 ? "profile" : "profiles")}, {entry.FinishedRuns} runs";
                 string size = AppStorage.FormatBytes(entry.TotalBytes);
-                var (well, glyph) = BackupIconStyle(entry.Kind);
                 var row = LauncherControls.MakeGroupedRow(
-                    id, title, subtitle, size, LauncherTheme.InkSecondary,
-                    LauncherIconKind.Backup, well, glyph, disclosure: true, destructive: false,
+                    id, title, subtitle, size, null,
+                    icon: null, iconTint: null, disclosure: true, destructive: false,
                     () => BackupSelected?.Invoke(id), out var rowBtn);
                 rows.AddChild(row);
                 _dynamicButtons.Add(rowBtn);
@@ -152,8 +131,6 @@ public sealed partial class LauncherView
         _dynamicButtons.Clear();
         ClearChildren(_backupsSection);
 
-        var card = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Pass };
-        card.AddThemeStyleboxOverride("panel", LauncherTheme.CardBox(padX: 34, padY: 30));
         var box = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         box.AddThemeConstantOverride("separation", 18);
 
@@ -161,7 +138,7 @@ public sealed partial class LauncherView
         title.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         box.AddChild(title);
         box.AddChild(LauncherTheme.Text(entry.CreatedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
-            LauncherTheme.Figures, LauncherTheme.BodySize, LauncherTheme.Ink));
+            LauncherTheme.Body, LauncherTheme.BodySize, LauncherTheme.InkSecondary));
 
         var stats = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         stats.AddThemeConstantOverride("separation", 16);
@@ -178,8 +155,7 @@ public sealed partial class LauncherView
         body.AddThemeConstantOverride("line_spacing", 8);
         box.AddChild(body);
 
-        card.AddChild(box);
-        _backupsSection.AddChild(card);
+        _backupsSection.AddChild(LauncherControls.Card(box));
 
         Show(null, "", form: false, navTitle: "Backup details", visible: [_backupsSection, _backupRestore, _backupDelete, _back]);
         _lastDynamicRebuild = () => ShowBackupDetail(entry);
@@ -200,12 +176,4 @@ public sealed partial class LauncherView
         };
         return effect + $"\nAny existing saves are backed up first under \"{SaveBackupStore.DescribeKind(SaveBackupKind.BeforeRestore)}\". Current device settings are kept.";
     }
-
-    private static (Color Well, Color Glyph) BackupIconStyle(SaveBackupKind kind) => kind switch
-    {
-        SaveBackupKind.Manual or SaveBackupKind.BeforeCloudGet or SaveBackupKind.BeforeCloudSend => (LauncherTheme.Accent, LauncherTheme.OnAccent),
-        SaveBackupKind.BeforeUnlockAll => (LauncherTheme.Destructive, LauncherTheme.OnAccent),
-        SaveBackupKind.BeforeRestore or SaveBackupKind.BeforeImport => (LauncherTheme.Success, LauncherTheme.OnAccent),
-        _ => (LauncherTheme.NeutralWell, LauncherTheme.OnAccent),
-    };
 }

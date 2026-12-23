@@ -10,11 +10,13 @@ namespace STS2Mobile.Launcher;
 public static class SettingsScreen
 {
     public const string Heading = "Settings";
+    public const string LauncherSection = "Launcher";
     public const string AppearanceSection = "Appearance";
     public const string DisplaySection = "Display & orientation";
     public const string PerformanceSection = "Performance & battery";
 
-    public const string AppearanceFooter = "Follows iOS Appearance when set to System. Changes apply right away.";
+    public const string QuickLaunchButton = "Quick launch";
+    public const string QuickLaunchFooter = "Quick launch starts the game offline when you open the app. Long-press the app icon to get to the launcher instead.";
 
     public static readonly string[] AppearanceOptions = ["System", "Light", "Dark"];
     public static readonly string[] OrientationOptions = ["Start in Landscape", "Start in Portrait"];
@@ -24,19 +26,18 @@ public static class SettingsScreen
     public static readonly string[] ResolutionOptions = ["100%", "83%", "67%"];
 
     public const string HapticsButton = "In-game haptics";
-    public const string HapticsSubtitle = "Taptic feedback for cards, choices, purchases, and the map";
     public const string LowerIdleButton = "Lower FPS when idle";
     public const string CoolDownButton = "Cool down when hot";
-    public const string LowerIdleSubtitle = "Drops to 30 fps while you are not touching the screen";
     public const string ResolutionPendingNote = "Reopen to apply";
-    public const string PerformanceFooter =
-        "Battery saver presets set render resolution, idle frame rate and cool down together. Render resolution is read when the app opens, so a change takes effect after reopening the app.";
 
     public static string CoolDownSubtitle(string device = "iPhone") =>
         $"Lowers frame rate when this {device} gets warm";
 
-    public const string DisplayFooter =
-        "You can also switch Portrait Mode, Screen Fit, and Haptics live in-game under Settings > Graphics.";
+    public static string PerformanceFooterFor(string device = "iPhone") =>
+        "Battery saver sets the options under it. A new resolution applies after you reopen the app.\n"
+        + $"{LowerIdleButton}: 30 fps while nothing is pressed.\n{CoolDownButton}: {CoolDownSubtitle(device)}.";
+
+    public const string DisplayFooter = "These are also in the game, under Settings > Graphics.";
 
     public static string ScreenFitHelp(PhoneGraphicsSettings settings) =>
         settings.StartInPortrait

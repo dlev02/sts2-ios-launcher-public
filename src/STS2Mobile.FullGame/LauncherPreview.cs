@@ -85,9 +85,9 @@ public static class LauncherPreview
                 break;
             case "workshop":
                 view.ShowWorkshop("The most subscribed Slay the Spire 2 mods. Search, or open one to see what it needs.",
-                    [new(1, "Quick Restart", $"On this {device}. Restart the current fight from the pause menu.", false),
+                    [new(1, "Quick Restart", "Restart the current fight from the pause menu.", false, Installed: true),
                      new(2, "Example relic pack", "Adds twelve relics with their own art.", false),
-                     new(3, "Old example mod", "Old example mod is stored where this app does not download from.", true)]);
+                     new(3, "Old example mod", "Old example mod is stored where this app does not download from.", true)], WorkshopSource.Popular);
                 break;
             case "workshop-item":
                 view.ShowWorkshopItem("Example relic pack", "Adds twelve relics with their own art.\n\n2.4 MB, updated 20 November 2026.\n\n"

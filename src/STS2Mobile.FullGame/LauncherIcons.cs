@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using Godot;
+using STS2Mobile.Platform;
 
 namespace STS2Mobile.FullGame;
 
@@ -7,6 +9,11 @@ public enum LauncherIconKind
 {
     BackChevron,
     DisclosureChevron,
+    ExpandChevron,
+    CollapseChevron,
+    Play,
+    Multiplayer,
+    OfflineReady,
     GameVersion,
     Cloud,
     CloudDownload,
@@ -23,8 +30,12 @@ public enum LauncherIconKind
     Trash,
     Refresh,
     Lock,
+    FaceId,
     ExternalLink,
+    Share,
+    Import,
     Workshop,
+    Search,
     SignOut,
     Clear,
     Eye,
@@ -32,14 +43,39 @@ public enum LauncherIconKind
 }
 
 /// <summary>
-/// Vector icons drawn through Godot's canvas draw signal, so they need no image assets.
+/// The launcher's icons: Apple's SF Symbols, which iOS draws for this app when they are first shown, tinted here. None is stored in
+/// the app or its source. Off iOS, or where iOS has no symbol by that name, the same icon is drawn as lines.
 /// </summary>
 public static class LauncherIcons
 {
-    public static Control Make(LauncherIconKind kind, float size, Color color, float stroke = 4.2f) =>
-        Make(kind, size, () => color, stroke);
+    private const int Medium = 1;
+    private const int Semibold = 2;
+    // The long side of a circled symbol, in font sizes. The others are drawn against it, so icons in a list share one font size.
+    private const float CircleExtent = 1.18f;
+    private const int MaxPixels = 512;
 
+    private static readonly Dictionary<(string Name, int Weight, int Pixels), ImageTexture?> Symbols = [];
+
+    /// <summary>Screen pixels in one canvas unit, so each symbol is drawn from a bitmap made for its size on this screen.</summary>
+    public static float PixelsPerUnit { get; set; } = 1f;
+
+    public static Control Make(LauncherIconKind kind, float size, Color color, float stroke = 4.2f)
+    {
+        if (MakeSymbol(kind, size) is not { } symbol) return MakeVector(kind, size, () => color, stroke);
+        symbol.Modulate = color;
+        return symbol;
+    }
+
+    /// <summary>An icon that reads its color again on each redraw, for controls that outlive a theme change.</summary>
     public static Control Make(LauncherIconKind kind, float size, Func<Color> color, float stroke = 4.2f)
+    {
+        if (MakeSymbol(kind, size) is not { } symbol) return MakeVector(kind, size, color, stroke);
+        symbol.Modulate = color();
+        symbol.Draw += () => symbol.Modulate = color();
+        return symbol;
+    }
+
+    private static Control MakeVector(LauncherIconKind kind, float size, Func<Color> color, float stroke)
     {
         var control = new Control
         {
@@ -51,21 +87,80 @@ public static class LauncherIcons
         return control;
     }
 
-    /// <summary>iOS Settings-style rounded square icon well holding a centered glyph.</summary>
-    public static PanelContainer Badge(LauncherIconKind kind, Color wellFill, Color glyphColor, float boxSize = 76, float glyphSize = 40)
+    private static TextureRect? MakeSymbol(LauncherIconKind kind, float size)
     {
-        var panel = new PanelContainer
+        var (name, extent, weight) = Symbol(kind);
+        float side = MathF.Round(size * extent / CircleExtent);
+        // Twice the screen's pixels: the icon rarely lands on whole ones, and the filter then has the detail to stay sharp.
+        int pixels = Math.Clamp((int)MathF.Ceiling(side * PixelsPerUnit) * 2, 16, MaxPixels);
+        if (SymbolTexture(name, weight, pixels) is not { } texture) return null;
+        return new TextureRect
         {
-            CustomMinimumSize = new Vector2(boxSize, boxSize),
+            Texture = texture,
+            CustomMinimumSize = new Vector2(side, side),
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+            TextureFilter = CanvasItem.TextureFilterEnum.Linear,
             MouseFilter = Control.MouseFilterEnum.Ignore,
             SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
-            SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter,
         };
-        int pad = (int)((boxSize - glyphSize) / 2);
-        panel.AddThemeStyleboxOverride("panel", LauncherTheme.Box(wellFill, Colors.Transparent, 0, 20, pad, pad));
-        panel.AddChild(Make(kind, glyphSize, glyphColor, stroke: 4.0f));
-        return panel;
     }
+
+    private static ImageTexture? SymbolTexture(string name, int weight, int pixels)
+    {
+        if (!NativeUi.Available) return null;
+        if (Symbols.TryGetValue((name, weight, pixels), out var known)) return known;
+        ImageTexture? texture = null;
+        if (NativeUi.RenderSfSymbol(name, pixels, pointSize: pixels * 0.8f, weight) is { } rgba)
+        {
+            // Empty pixels come back black, which the filter would mix into the edges. White everywhere leaves the shape to the alpha.
+            for (int i = 0; i < rgba.Length; i += 4)
+                rgba[i] = rgba[i + 1] = rgba[i + 2] = byte.MaxValue;
+            using Image image = Image.CreateFromData(pixels, pixels, false, Image.Format.Rgba8, rgba);
+            texture = ImageTexture.CreateFromImage(image);
+        }
+        else GD.PushWarning("SF Symbol not drawn, using lines: " + name);
+        return Symbols[(name, weight, pixels)] = texture;
+    }
+
+    /// <summary>The symbol for a kind, its long side in font sizes, and its weight.</summary>
+    private static (string Name, float Extent, int Weight) Symbol(LauncherIconKind kind) => kind switch
+    {
+        LauncherIconKind.BackChevron => ("chevron.left", 1.04f, Semibold),
+        LauncherIconKind.DisclosureChevron => ("chevron.right", 1.04f, Semibold),
+        LauncherIconKind.ExpandChevron => ("chevron.down", 1.12f, Semibold),
+        LauncherIconKind.CollapseChevron => ("chevron.up", 1.12f, Semibold),
+        LauncherIconKind.Play => ("play.fill", 1.02f, Medium),
+        LauncherIconKind.Multiplayer => ("person.2.fill", 1.59f, Medium),
+        LauncherIconKind.OfflineReady => ("arrow.down.circle.fill", 1.18f, Medium),
+        LauncherIconKind.GameVersion => ("square.stack.3d.up.fill", 1.37f, Medium),
+        LauncherIconKind.Cloud => ("icloud.fill", 1.42f, Medium),
+        LauncherIconKind.CloudDownload => ("icloud.and.arrow.down", 1.42f, Medium),
+        LauncherIconKind.CloudUpload => ("icloud.and.arrow.up", 1.42f, Medium),
+        LauncherIconKind.Mods => ("puzzlepiece.extension.fill", 1.39f, Medium),
+        LauncherIconKind.Account => ("person.crop.circle.fill", 1.18f, Medium),
+        LauncherIconKind.Settings => ("gearshape.fill", 1.21f, Medium),
+        LauncherIconKind.Tools => ("wrench.and.screwdriver.fill", 1.42f, Medium),
+        LauncherIconKind.About => ("info.circle", 1.18f, Medium),
+        LauncherIconKind.Backup => ("clock.arrow.circlepath", 1.20f, Medium),
+        LauncherIconKind.Check => ("checkmark.circle.fill", 1.18f, Medium),
+        LauncherIconKind.Warning => ("exclamationmark.triangle.fill", 1.24f, Medium),
+        LauncherIconKind.Error => ("xmark.circle.fill", 1.18f, Medium),
+        LauncherIconKind.Trash => ("trash", 1.28f, Medium),
+        LauncherIconKind.Refresh => ("arrow.clockwise", 1.24f, Medium),
+        LauncherIconKind.Lock => ("lock.fill", 1.15f, Medium),
+        LauncherIconKind.FaceId => ("faceid", 1.22f, Medium),
+        LauncherIconKind.ExternalLink => ("arrow.up.right.square", 1.17f, Medium),
+        LauncherIconKind.Share => ("square.and.arrow.up", 1.37f, Medium),
+        LauncherIconKind.Import => ("square.and.arrow.down", 1.32f, Medium),
+        LauncherIconKind.Workshop => ("shippingbox.fill", 1.25f, Medium),
+        LauncherIconKind.Search => ("magnifyingglass", 1.19f, Medium),
+        LauncherIconKind.SignOut => ("rectangle.portrait.and.arrow.right", 1.41f, Medium),
+        LauncherIconKind.Clear => ("xmark", 1.04f, Semibold),
+        LauncherIconKind.Eye => ("eye", 1.55f, Medium),
+        LauncherIconKind.EyeOff => ("eye.slash", 1.55f, Medium),
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+    };
 
     private static void DrawIcon(Control c, LauncherIconKind kind, Color color, float stroke)
     {
@@ -82,6 +177,31 @@ public static class LauncherIcons
 
             case LauncherIconKind.DisclosureChevron:
                 c.DrawPolyline([new(w * 0.36f, h * 0.24f), new(w * 0.66f, h * 0.5f), new(w * 0.36f, h * 0.76f)], color, stroke * 0.9f, true);
+                break;
+
+            case LauncherIconKind.ExpandChevron:
+                c.DrawPolyline([new(w * 0.24f, h * 0.36f), new(w * 0.5f, h * 0.66f), new(w * 0.76f, h * 0.36f)], color, stroke * 0.9f, true);
+                break;
+
+            case LauncherIconKind.CollapseChevron:
+                c.DrawPolyline([new(w * 0.24f, h * 0.64f), new(w * 0.5f, h * 0.34f), new(w * 0.76f, h * 0.64f)], color, stroke * 0.9f, true);
+                break;
+
+            case LauncherIconKind.Play:
+                c.DrawColoredPolygon([new(w * 0.26f, h * 0.16f), new(w * 0.84f, h * 0.5f), new(w * 0.26f, h * 0.84f)], color);
+                break;
+
+            case LauncherIconKind.Multiplayer:
+                c.DrawCircle(new(w * 0.34f, h * 0.34f), m * 0.14f, color, antialiased: true);
+                c.DrawArc(new(w * 0.34f, h * 0.84f), m * 0.24f, Mathf.Pi * 1.08f, Mathf.Pi * 1.92f, 24, color, stroke, true);
+                c.DrawCircle(new(w * 0.70f, h * 0.38f), m * 0.11f, color, antialiased: true);
+                c.DrawArc(new(w * 0.70f, h * 0.82f), m * 0.20f, Mathf.Pi * 1.32f, Mathf.Pi * 1.92f, 20, color, stroke, true);
+                break;
+
+            case LauncherIconKind.OfflineReady:
+                c.DrawArc(center, r, 0, Mathf.Tau, 32, color, stroke * 0.85f, true);
+                c.DrawLine(new(w * 0.5f, h * 0.32f), new(w * 0.5f, h * 0.66f), color, stroke * 0.85f, true);
+                c.DrawPolyline([new(w * 0.37f, h * 0.53f), new(w * 0.5f, h * 0.67f), new(w * 0.63f, h * 0.53f)], color, stroke * 0.85f, true);
                 break;
 
             case LauncherIconKind.GameVersion:
@@ -187,6 +307,33 @@ public static class LauncherIcons
                 c.DrawArc(new(w * 0.5f, h * 0.46f), w * 0.16f, Mathf.Pi, Mathf.Tau, 24, color, stroke * 0.85f, true);
                 break;
 
+            case LauncherIconKind.FaceId:
+                // Four corners around two eyes and a mouth
+                foreach (var (x, y) in new[] { (0.18f, 0.18f), (0.82f, 0.18f), (0.82f, 0.82f), (0.18f, 0.82f) })
+                {
+                    float inX = x < 0.5f ? 0.18f : -0.18f, inY = y < 0.5f ? 0.18f : -0.18f;
+                    c.DrawPolyline([new(w * (x + inX), h * y), new(w * x, h * y), new(w * x, h * (y + inY))], color, stroke * 0.85f, true);
+                }
+                c.DrawLine(new(w * 0.38f, h * 0.38f), new(w * 0.38f, h * 0.46f), color, stroke * 0.85f, true);
+                c.DrawLine(new(w * 0.62f, h * 0.38f), new(w * 0.62f, h * 0.46f), color, stroke * 0.85f, true);
+                c.DrawArc(new(w * 0.5f, h * 0.50f), m * 0.17f, Mathf.Pi * 0.2f, Mathf.Pi * 0.8f, 16, color, stroke * 0.85f, true);
+                break;
+
+            case LauncherIconKind.Share:
+                DrawTray(c, w, h, color, stroke * 0.85f);
+                c.DrawPolyline([new(w * 0.35f, h * 0.29f), new(w * 0.5f, h * 0.14f), new(w * 0.65f, h * 0.29f)], color, stroke * 0.85f, true);
+                break;
+
+            case LauncherIconKind.Import:
+                DrawTray(c, w, h, color, stroke * 0.85f);
+                c.DrawPolyline([new(w * 0.35f, h * 0.43f), new(w * 0.5f, h * 0.58f), new(w * 0.65f, h * 0.43f)], color, stroke * 0.85f, true);
+                break;
+
+            case LauncherIconKind.Search:
+                c.DrawArc(new(w * 0.44f, h * 0.44f), m * 0.24f, 0, Mathf.Tau, 32, color, stroke * 0.85f, true);
+                c.DrawLine(new(w * 0.62f, h * 0.62f), new(w * 0.82f, h * 0.82f), color, stroke, true);
+                break;
+
             case LauncherIconKind.ExternalLink:
                 c.DrawPolyline([new(w * 0.52f, h * 0.24f), new(w * 0.22f, h * 0.24f), new(w * 0.22f, h * 0.78f), new(w * 0.76f, h * 0.78f), new(w * 0.76f, h * 0.48f)], color, stroke * 0.8f, true);
                 c.DrawLine(new(w * 0.46f, h * 0.54f), new(w * 0.80f, h * 0.20f), color, stroke * 0.85f, true);
@@ -223,6 +370,13 @@ public static class LauncherIcons
                 c.DrawLine(new(w * 0.20f, h * 0.80f), new(w * 0.80f, h * 0.20f), color, stroke * 0.95f, true);
                 break;
         }
+    }
+
+    // The open box of the share and import icons, with the arrow's shaft.
+    private static void DrawTray(Control c, float w, float h, Color color, float stroke)
+    {
+        c.DrawPolyline([new(w * 0.36f, h * 0.38f), new(w * 0.22f, h * 0.38f), new(w * 0.22f, h * 0.84f), new(w * 0.78f, h * 0.84f), new(w * 0.78f, h * 0.38f), new(w * 0.64f, h * 0.38f)], color, stroke, true);
+        c.DrawLine(new(w * 0.5f, h * 0.15f), new(w * 0.5f, h * 0.57f), color, stroke, true);
     }
 
     private static void DrawEyeOutline(Control c, float w, float h, Color color, float stroke)
