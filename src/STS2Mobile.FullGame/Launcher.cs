@@ -73,7 +73,7 @@ public partial class Launcher : Control
         SessionStats.Mark("launcher-ready");
         SetLauncherIdlePower(true);
         GetTree().Root.CallDeferred(Node.MethodName.AddChild, new SessionStats());
-        LauncherOrientation.UsePortrait(GetWindow());
+        LauncherOrientation.UseLauncher(GetWindow());
         LauncherTheme.SyncAppearance(LauncherFolder);
         GD.Print($"Appearance: {LauncherAppearance.Label(LauncherTheme.ActiveMode)} ({(LauncherTheme.IsDark ? "dark" : "light")}).");
         _view = new LauncherView(this);
@@ -609,7 +609,7 @@ public partial class Launcher : Control
             // The game's connection may be signed in once and held open; the launcher's next Steam request makes its own.
             _login.ReleaseRefreshToken();
             SetLauncherIdlePower(true);
-            LauncherOrientation.UsePortrait(GetWindow());
+            LauncherOrientation.UseLauncher(GetWindow());
             _gameStartFailed = true;
             throw;
         }

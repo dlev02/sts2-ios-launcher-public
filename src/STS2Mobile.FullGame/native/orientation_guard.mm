@@ -13,20 +13,32 @@
 static NSString *const kEngineDelegateClass = @"GDTApplicationDelegate";
 static NSString *const kEngineViewControllerClass = @"GDTViewController";
 
-// The launcher comes first, so the app starts in portrait with iOS edge gestures left alone.
+// The launcher comes first: iPhone starts in portrait; iPad adapts to any orientation.
 static UIInterfaceOrientationMask gMask = UIInterfaceOrientationMaskPortrait;
+static BOOL gMaskExplicit = NO;
 static BOOL gInGame = NO;
 static BOOL gFullScreen = NO;
 static CGRect gFittedSourceBounds = CGRectZero;
 static CGRect gFittedTargetFrame = CGRectZero;
 
-static UIInterfaceOrientationMask STS2SupportedOrientations(id self, SEL _cmd, UIApplication *application, UIWindow *window) {
+static UIInterfaceOrientationMask STS2EffectiveMask(void) {
+	if (!gMaskExplicit && UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad) {
+		return UIInterfaceOrientationMaskAll;
+	}
 	return gMask;
 }
 
+static UIInterfaceOrientationMask STS2SupportedOrientations(id self, SEL _cmd, UIApplication *application, UIWindow *window) {
+	return STS2EffectiveMask();
+}
+
 static BOOL STS2SceneIsTheWayAsked(UIWindowScene *scene) {
+	UIInterfaceOrientationMask mask = STS2EffectiveMask();
+	if (mask == UIInterfaceOrientationMaskAll) {
+		return YES;
+	}
 	CGSize size = scene.coordinateSpace.bounds.size;
-	if (gMask == UIInterfaceOrientationMaskLandscape) {
+	if (mask == UIInterfaceOrientationMaskLandscape) {
 		return UIInterfaceOrientationIsLandscape(scene.interfaceOrientation) && size.width >= size.height;
 	}
 	return UIInterfaceOrientationIsPortrait(scene.interfaceOrientation) && size.height >= size.width;
@@ -78,7 +90,7 @@ static void STS2KeepOrientation(void) {
 			for (UIWindow *window in windowScene.windows) {
 				[window.rootViewController setNeedsUpdateOfSupportedInterfaceOrientations];
 			}
-			UIWindowSceneGeometryPreferencesIOS *preferences = [[UIWindowSceneGeometryPreferencesIOS alloc] initWithInterfaceOrientations:gMask];
+			UIWindowSceneGeometryPreferencesIOS *preferences = [[UIWindowSceneGeometryPreferencesIOS alloc] initWithInterfaceOrientations:STS2EffectiveMask()];
 			[windowScene requestGeometryUpdateWithPreferences:preferences
 										 errorHandler:^(NSError *error) {
 											 NSLog(@"Orientation request refused: %@", error);
@@ -108,8 +120,9 @@ extern "C" void STS2FitWindowForSafeEdges(UIWindow *window) {
 	if (!window || !window.windowScene) return;
 	CGRect bounds = window.windowScene.coordinateSpace.bounds;
 	if (CGRectIsEmpty(bounds)) return;
-	BOOL portrait = bounds.size.height > bounds.size.width && gMask == UIInterfaceOrientationMaskPortrait;
-	BOOL safeLandscape = bounds.size.width >= bounds.size.height && gMask == UIInterfaceOrientationMaskLandscape && !gFullScreen;
+	UIInterfaceOrientationMask mask = STS2EffectiveMask();
+	BOOL portrait = bounds.size.height > bounds.size.width && mask == UIInterfaceOrientationMaskPortrait;
+	BOOL safeLandscape = bounds.size.width >= bounds.size.height && mask == UIInterfaceOrientationMaskLandscape && !gFullScreen;
 	if (!gInGame || (!portrait && !safeLandscape)) {
 		gFittedSourceBounds = CGRectZero;
 		gFittedTargetFrame = CGRectZero;
@@ -135,9 +148,14 @@ extern "C" void STS2FitWindowForSafeEdges(UIWindow *window) {
 	}
 }
 
-// 1 for landscape, 0 for portrait. Takes effect at once, and is kept from then on.
-extern "C" __attribute__((visibility("default"))) void sts2_orientation_set(int landscape) {
-	gMask = landscape ? UIInterfaceOrientationMaskLandscape : UIInterfaceOrientationMaskPortrait;
+// 0 for portrait, 1 for landscape, 2 for all orientations (iPad launcher). Takes effect at once, and is kept from then on.
+extern "C" __attribute__((visibility("default"))) void sts2_orientation_set(int mode) {
+	gMaskExplicit = YES;
+	if (mode == 2) {
+		gMask = UIInterfaceOrientationMaskAll;
+	} else {
+		gMask = mode ? UIInterfaceOrientationMaskLandscape : UIInterfaceOrientationMaskPortrait;
+	}
 	STS2FitWindowForSafeEdges(STS2DelegateWindow());
 	STS2KeepOrientation();
 	STS2RefreshSystemGestures();

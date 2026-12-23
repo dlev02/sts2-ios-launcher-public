@@ -15,6 +15,11 @@ public static unsafe class ScreenOrientation
         if (SetFunction != null) SetFunction(landscape ? 1 : 0);
     }
 
+    public static void SetAll()
+    {
+        if (SetFunction != null) SetFunction(2);
+    }
+
     public static void SetDeferEdges(bool defer)
     {
         if (DeferEdgesFunction != null) DeferEdgesFunction(defer ? 1 : 0);

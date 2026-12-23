@@ -1,3 +1,4 @@
+using System;
 using System.Diagnostics;
 using System.Threading.Tasks;
 using Godot;
@@ -6,13 +7,49 @@ using STS2Mobile.Platform;
 namespace STS2Mobile.FullGame;
 
 /// <summary>
-/// The launcher is portrait and the game defaults to landscape, unless Portrait Mode and Set Portrait as Default are both
-/// enabled in <see cref="PhoneGraphicsSettings"/>.
+/// The launcher stays portrait on iPhone and adapts to landscape or portrait on iPad. The game defaults to landscape,
+/// unless Portrait Mode and Set Portrait as Default are both enabled in <see cref="PhoneGraphicsSettings"/>.
 /// </summary>
 public static class LauncherOrientation
 {
     private static readonly Vector2I GameCanvas = new(1920, 1080);
     private const long TurnLimitMilliseconds = 2000;
+    private const float PadUnitsPerPoint = 2.55f;
+
+    public static void UseLauncher(Window window)
+    {
+        if (!DevicePower.IsPad() && LauncherTheme.DeviceNoun() != "iPad")
+        {
+            UsePortrait(window);
+            return;
+        }
+        SafeAreaCanvas.SetPortrait(false);
+        ScreenOrientation.SetDeferEdges(false);
+        ScreenOrientation.SetAll();
+        window.ContentScaleAspect = Window.ContentScaleAspectEnum.Expand;
+        ApplyLauncherScale(window);
+    }
+
+    public static void ApplyLauncherScale(Window window)
+    {
+        if (!DevicePower.IsPad() && LauncherTheme.DeviceNoun() != "iPad")
+        {
+            if (window.ContentScaleSize != LauncherTheme.PortraitCanvas)
+                window.ContentScaleSize = LauncherTheme.PortraitCanvas;
+            return;
+        }
+        Vector2I size = DisplayServer.WindowGetSize();
+        if (size.X <= 0 || size.Y <= 0) size = DisplayServer.ScreenGetSize();
+        if (size.X <= 0 || size.Y <= 0) return;
+        float screenScale = MathF.Max(1f, DisplayServer.ScreenGetScale());
+        float pointsW = size.X / screenScale;
+        float pointsH = size.Y / screenScale;
+        int canvasW = Math.Clamp((int)MathF.Round(pointsW * PadUnitsPerPoint), 1080, 4096);
+        int canvasH = Math.Clamp((int)MathF.Round(pointsH * PadUnitsPerPoint), 1080, 4096);
+        var target = new Vector2I(canvasW, canvasH);
+        if (window.ContentScaleSize != target)
+            window.ContentScaleSize = target;
+    }
 
     public static void UsePortrait(Window window)
     {
