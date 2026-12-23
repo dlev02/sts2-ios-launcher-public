@@ -67,6 +67,7 @@ public sealed partial class LauncherView
     private readonly Button _choiceFirst;
     private readonly Button _choiceSecond;
     private readonly Button _play;
+    private readonly Button _playOnline;
     private readonly Button _signInAgain;
     private readonly Button _download;
     private readonly Button _chooseVersion;
@@ -94,6 +95,7 @@ public sealed partial class LauncherView
     public event Action? BackRequested;
     private event Action<bool>? ChoiceMade;
     public event Action? PlayRequested;
+    public event Action? PlayOnlineRequested;
     public event Action? ManageRequested;
     public event Action? ModsToggleRequested;
     public event Action? DeleteRequested;
@@ -296,6 +298,7 @@ public sealed partial class LauncherView
         shell.AddChild(_dockWrap);
 
         _play = MakePrimaryAction("Play", () => PlayRequested?.Invoke());
+        _playOnline = MakeSecondaryAction("Play Online", () => PlayOnlineRequested?.Invoke());
         _download = MakePrimaryAction("", () => DownloadRequested?.Invoke(true));
         _useAccount = MakePrimaryAction("Sign in with a Steam account", () => ShowCredentials());
         _useQr = MakeSecondaryAction("Scan a QR code with Steam on another device", () => QrSignInRequested?.Invoke());
@@ -310,7 +313,7 @@ public sealed partial class LauncherView
         _signInAgain = MakeSecondaryAction("Sign in again", () => SignInAgainRequested?.Invoke());
         _deleteGame = MakeDangerAction("Delete the game", () => DeleteRequested?.Invoke());
 
-        foreach (Button button in new[] { _play, _download, _useAccount, _useQr, _choiceFirst, _choiceSecond, _chooseVersion, _signInAgain, _deleteGame })
+        foreach (Button button in new[] { _play, _playOnline, _download, _useAccount, _useQr, _choiceFirst, _choiceSecond, _chooseVersion, _signInAgain, _deleteGame })
         {
             button.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             _dock.AddChild(button);
@@ -330,7 +333,7 @@ public sealed partial class LauncherView
         _switchable =
         [
             _back, _navRight, _heading, _homeHero, _progressCard, _formCard, _accountField.Root, _passwordField.Root, _guardCodeField.Root, _formSubmit,
-            _qrFrame, _rows, _accountSection, _play, _download, _useAccount, _useQr, _choiceFirst, _choiceSecond,
+            _qrFrame, _rows, _accountSection, _play, _playOnline, _download, _useAccount, _useQr, _choiceFirst, _choiceSecond,
             _chooseVersion, _signInAgain, _deleteGame,
             .. version, .. mods, .. workshop, .. settings, .. tools, .. cloud, .. backups,
         ];
@@ -359,6 +362,7 @@ public sealed partial class LauncherView
                 visible.Add(_homeHero);
                 visible.Add(_rows);
                 visible.Add(_play);
+                if (screen.SteamMultiplayer.HasValue) visible.Add(_playOnline);
                 break;
         }
         if (screen.Kind == EntryKind.GetGame && screen.OfferGameVersion) visible.Add(_chooseVersion);

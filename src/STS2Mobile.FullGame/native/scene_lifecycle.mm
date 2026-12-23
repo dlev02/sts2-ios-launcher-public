@@ -1,6 +1,34 @@
 // Godot 4.5.1 creates the controller before UIKit connects the scene. Its services
 // rely on app delegate callbacks for focus, pause and audio even with a scene delegate.
 #import <UIKit/UIKit.h>
+#include <string.h>
+
+static NSString *gPendingQuickAction = nil;
+
+static void STS2RecordQuickAction(UIApplicationShortcutItem *item) {
+	if (item && item.type.length > 0) {
+		gPendingQuickAction = [item.type copy];
+	}
+}
+
+extern "C" __attribute__((visibility("default"))) int sts2_quick_action_take(char *buffer, int capacity) {
+	if (!gPendingQuickAction || !buffer || capacity <= 1) {
+		return 0;
+	}
+	NSString *action = gPendingQuickAction;
+	gPendingQuickAction = nil;
+	const char *utf8 = action.UTF8String;
+	size_t len = utf8 ? strlen(utf8) : 0;
+	if (!utf8 || len == 0 || len + 1 > (size_t)capacity) {
+		return 0;
+	}
+	memcpy(buffer, utf8, len + 1);
+	return 1;
+}
+
+__attribute__((used)) static void *volatile gQuickActionExports[] = {
+	(void *)&sts2_quick_action_take
+};
 
 // Godot's iOS display server sizes its viewport with UIScreen.mainScreen.scale,
 // while touch events use the rendering view's contentScaleFactor. The view and
@@ -86,6 +114,16 @@ static UIWindow *STS2ConnectWindow(UIWindowScene *scene, id<UIApplicationDelegat
 	// A .zip opened in the app while it was not running.
 	for (UIOpenURLContext *context in connectionOptions.URLContexts) {
 		sts2_mod_import_receive(context.URL);
+	}
+	STS2RecordQuickAction(connectionOptions.shortcutItem);
+}
+
+- (void)windowScene:(UIWindowScene *)windowScene
+performActionForShortcutItem:(UIApplicationShortcutItem *)shortcutItem
+  completionHandler:(void (^)(BOOL succeeded))completionHandler {
+	STS2RecordQuickAction(shortcutItem);
+	if (completionHandler) {
+		completionHandler(YES);
 	}
 }
 

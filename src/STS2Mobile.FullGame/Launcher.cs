@@ -130,11 +130,25 @@ public partial class Launcher : Control
         WireCloudSaves();
 
         string? nextLaunch = TakeOpenGameNext();
+        string? quickAction = DeviceQuickActions.Take();
         if (!await PrepareForThisLaunchAsync(skipWarmup: nextLaunch == PlayWithoutWarmup)) return;
         if (nextLaunch != null && _login.HasStoredCredentials)
         {
             _view.Step = SetupStep.Play;
             Play();
+        }
+        else if (quickAction == DeviceQuickActions.PlayOnline && _login.HasStoredCredentials && _noGameReason == null)
+        {
+            PlayOnline();
+        }
+        else if (quickAction == DeviceQuickActions.PlayOffline && _login.HasStoredCredentials && _noGameReason == null)
+        {
+            PlayOffline();
+        }
+        else if (quickAction != DeviceQuickActions.OpenLauncher && ReadQuickLaunch() && _login.HasStoredCredentials && _login.OwnershipConfirmed
+            && _noGameReason == null && !ModChangesPending && ModStartRecord.Read(LauncherFolder)?.StopSummary == null)
+        {
+            QuickLaunch();
         }
         else ShowEntry();
     }
@@ -196,7 +210,8 @@ public partial class Launcher : Control
             .FireAndForget("QR sign-in");
         _view.GuardCodeSubmitted += code => _guard?.Submit(code);
         _view.BackRequested += GoBack;
-        _view.PlayRequested += Play;
+        _view.PlayRequested += PlayOffline;
+        _view.PlayOnlineRequested += PlayOnline;
         _view.ManageRequested += ShowManage;
         _view.ModsToggleRequested += ToggleMods;
         WireMods();
@@ -229,6 +244,27 @@ public partial class Launcher : Control
         // Leaves a launch past setup, and the last step of one going straight to the game, as they are.
         if (_view.Step != SetupStep.Play && (_noGameReason != null || _view.Step != null)) _view.Step = SetupStep.Ownership;
         _view.ShowProgress("Verifying Steam ownership...", -1, canGoBack: true);
+    }
+
+    private void PlayOffline()
+    {
+        if (_codeMods) _steamMultiplayer = false;
+        Play();
+    }
+
+    private void PlayOnline()
+    {
+        _steamMultiplayer = true;
+        Play();
+    }
+
+    private void QuickLaunch()
+    {
+        _steamMultiplayer = false;
+        RunAsync(null, "Quick launch — tap Back to open launcher...", async attempt =>
+        {
+            await Task.Delay(1200, attempt);
+        }, PlayAsync).FireAndForget("Quick launch");
     }
 
     /// <summary>
@@ -628,19 +664,31 @@ public partial class Launcher : Control
     {
         _view.ShowProgress(ModSignIn.SigningIn, -1, canGoBack: true);
         connection.SuspendIdleTimeout();
-        try
+        const int maxAttempts = 2;
+        for (int tryNumber = 1; tryNumber <= maxAttempts; tryNumber++)
         {
-            await _login.SignInForGameAsync(connection, attempt);
+            try
+            {
+                await _login.SignInForGameAsync(connection, attempt);
+                GD.Print("Steam multiplayer on for this launch with code mods: signed in before the game, connection kept open, the sign-in token not read again.");
+                return true;
+            }
+            catch (Exception error) when (error is not OperationCanceledException)
+            {
+                bool userDeclined = error is SteamTokenUnavailableException;
+                if (userDeclined || tryNumber == maxAttempts)
+                {
+                    GD.PushWarning("Steam multiplayer sign-in failed: " + error.GetType().Name + ": " + error.Message);
+                    _view.SetNotice(Notice.Failure(ModSignIn.NotSignedIn, SignInFailure.Describe(error, LauncherTheme.DeviceNoun()) + ModSignIn.PlayWithout));
+                    ShowEntry();
+                    return false;
+                }
+                GD.PushWarning($"Steam multiplayer sign-in attempt {tryNumber} failed ({error.GetType().Name}: {error.Message}); retrying once.");
+                _view.ShowProgress("Retrying Steam multiplayer sign-in...", -1, canGoBack: true);
+                await Task.Delay(1200, attempt);
+            }
         }
-        catch (Exception error) when (error is not OperationCanceledException)
-        {
-            GD.PushWarning("Steam multiplayer sign-in failed: " + error.GetType().Name + ": " + error.Message);
-            _view.SetNotice(Notice.Failure(ModSignIn.NotSignedIn, SignInFailure.Describe(error, LauncherTheme.DeviceNoun()) + ModSignIn.PlayWithout));
-            ShowEntry();
-            return false;
-        }
-        GD.Print("Steam multiplayer on for this launch with code mods: signed in before the game, connection kept open, the sign-in token not read again.");
-        return true;
+        return false;
     }
 
     /// <summary>Starts the game. <c>STS2_START_FAILURE</c> stands in for a failure at this point, to test the words shown with nobody there.</summary>
@@ -725,6 +773,12 @@ public partial class Launcher : Control
             {
                 if (LauncherTheme.SyncAppearance(LauncherFolder)) _view?.RefreshTheme();
                 _view?.RefreshSafeArea();
+                if (_settled && _attempt == null && _noGameReason == null && _login.HasStoredCredentials && DeviceQuickActions.Take() is { } action)
+                {
+                    if (action == DeviceQuickActions.PlayOnline) PlayOnline();
+                    else if (action == DeviceQuickActions.PlayOffline) PlayOffline();
+                    else if (action == DeviceQuickActions.OpenLauncher) ShowEntry();
+                }
             }
         }
         if (what == NotificationApplicationPaused && _gameStarted) _entry!.FlushSaves();

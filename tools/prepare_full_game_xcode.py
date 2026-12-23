@@ -51,6 +51,7 @@ NATIVE_UNITS = {
     "haptics.mm": ("C77777777777777777777777", "C88888888888888888888888", "sourcecode.cpp.objcpp"),
     "file_share.mm": ("C99999999999999999999999", "CAAAAAAAAAAAAAAAAAAAAAAA", "sourcecode.cpp.objcpp"),
     "appearance.mm": ("CBBBBBBBBBBBBBBBBBBBBBBB", "CCCCCCCCCCCCCCCCCCCCCCCC", "sourcecode.cpp.objcpp"),
+    "native_ui.mm": ("CDDDDDDDDDDDDDDDDDDDDDDD", "CEEEEEEEEEEEEEEEEEEEEEEE", "sourcecode.cpp.objcpp"),
 }
 PHASE_FILES = {"Sources": NATIVE_UNITS}
 # The iOS 27 SDK requires the scene life cycle implemented in native/scene_lifecycle.mm.
@@ -290,6 +291,30 @@ ZIP_DOCUMENT_TYPE = {
 }
 
 
+QUICK_ACTIONS = [
+    {
+        "UIApplicationShortcutItemType": "com.sts2.quickaction.play",
+        "UIApplicationShortcutItemTitle": "Play Offline",
+        "UIApplicationShortcutItemIconSymbolName": "play.fill",
+    },
+    {
+        "UIApplicationShortcutItemType": "com.sts2.quickaction.play_online",
+        "UIApplicationShortcutItemTitle": "Play Online",
+        "UIApplicationShortcutItemIconSymbolName": "person.2.fill",
+    },
+    {
+        "UIApplicationShortcutItemType": "com.sts2.quickaction.launcher",
+        "UIApplicationShortcutItemTitle": "Open Launcher",
+        "UIApplicationShortcutItemIconSymbolName": "slider.horizontal.3",
+    },
+]
+
+
+def add_quick_actions(properties: dict) -> None:
+    """Register Home Screen Quick Actions for one-tap offline play, online play, or opening the launcher."""
+    properties["UIApplicationShortcutItems"] = QUICK_ACTIONS
+
+
 def accept_zip_documents(properties: dict) -> None:
     """Let iOS hand the app a .zip, which the scene delegate passes to the mod importer.
 
@@ -347,6 +372,7 @@ def prepare() -> None:
     fill_purpose_strings(properties)
     adopt_scene_lifecycle(properties)
     accept_zip_documents(properties)
+    add_quick_actions(properties)
     text = keep_exported_symbols(text)
     text = add_host_files(text)
     settings = local_settings()

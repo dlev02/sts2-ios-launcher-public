@@ -15,6 +15,7 @@ public sealed partial class LauncherView
 
     public event Action? SettingsRequested;
     public event Action<LauncherAppearanceMode>? AppearanceSelected;
+    public event Action? QuickLaunchToggled;
     public event Action<bool>? StartInPortraitSelected;
     public event Action<ScreenFit>? ScreenFitSelected;
     public event Action? HapticsToggled;
@@ -31,10 +32,23 @@ public sealed partial class LauncherView
         return [_settingsSection];
     }
 
-    public void ShowSettings(LauncherAppearanceMode appearance, PhoneGraphicsSettings graphics, double appliedFactor, int? preserveScroll = null)
+    public void ShowSettings(LauncherAppearanceMode appearance, PhoneGraphicsSettings graphics, double appliedFactor, int? preserveScroll = null, bool quickLaunch = false)
     {
         _dynamicButtons.Clear();
         ClearChildren(_settingsSection);
+
+        var launchGroup = LauncherControls.Section("Launcher", out var launchRows,
+            "Skips the launcher on startup and enters offline play after a short pause. Long-press the app icon to override.");
+        launchRows.AddChild(LauncherControls.MakeToggleRow(
+            "Quick launch",
+            "Quick launch",
+            "Start offline automatically on open",
+            quickLaunch,
+            icon: null, iconWell: null, iconGlyph: null,
+            () => QuickLaunchToggled?.Invoke(),
+            out var quickLaunchBtn));
+        _dynamicButtons.Add(quickLaunchBtn);
+        _settingsSection.AddChild(launchGroup);
 
         var appearanceGroup = LauncherControls.Section(SettingsScreen.AppearanceSection, out var appearanceRows, SettingsScreen.AppearanceFooter);
         appearanceRows.AddChild(MakePickerBlock(
@@ -114,7 +128,7 @@ public sealed partial class LauncherView
 
         Show(null, "", form: false, navTitle: SettingsScreen.Heading, visible: [_settingsSection, _back],
             logOverride: SettingsScreen.Summary(appearance, graphics), preserveScroll: preserveScroll);
-        _lastDynamicRebuild = () => ShowSettings(appearance, graphics, appliedFactor);
+        _lastDynamicRebuild = () => ShowSettings(appearance, graphics, appliedFactor, quickLaunch: quickLaunch);
     }
 
     private MarginContainer MakePickerBlock(

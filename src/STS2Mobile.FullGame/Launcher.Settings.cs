@@ -12,12 +12,38 @@ namespace STS2Mobile.FullGame;
 /// </summary>
 public partial class Launcher
 {
+    private const string QuickLaunchFileName = "quick-launch";
+
     private static string GraphicsSettingsPath => ProjectSettings.GlobalizePath("user://" + PhoneGraphicsSettings.FileName);
+    private static string QuickLaunchPath => Path.Combine(LauncherFolder, QuickLaunchFileName);
+
+    private static bool ReadQuickLaunch() => File.Exists(QuickLaunchPath);
+
+    private void ToggleQuickLaunch()
+    {
+        int scroll = _view.ScrollPosition;
+        bool next = !ReadQuickLaunch();
+        try
+        {
+            Directory.CreateDirectory(LauncherFolder);
+            if (next) File.WriteAllText(QuickLaunchPath, "1");
+            else if (File.Exists(QuickLaunchPath)) File.Delete(QuickLaunchPath);
+            _view.SetNotice(null);
+            GD.Print($"Quick launch saved: {(next ? "on" : "off")}.");
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            GD.PushError("Quick launch was not saved: " + error.Message);
+            _view.SetNotice(Notice.Failure("Settings unchanged", "Quick launch could not be saved. Try again."));
+        }
+        ShowSettings(preserveScroll: scroll);
+    }
 
     private void WireSettings()
     {
         _view.SettingsRequested += () => ShowSettings();
         _view.AppearanceSelected += SetAppearance;
+        _view.QuickLaunchToggled += ToggleQuickLaunch;
         _view.StartInPortraitSelected += startInPortrait => UpdateGraphics(s => SettingsScreen.WithStartInPortrait(s, startInPortrait));
         _view.ScreenFitSelected += fit => UpdateGraphics(s => s with { ScreenFit = fit });
         _view.HapticsToggled += () => UpdateGraphics(s => s with { HapticsEnabled = !s.HapticsEnabled });
@@ -33,7 +59,7 @@ public partial class Launcher
         LauncherAppearanceMode appearance = LauncherTheme.SavedMode;
         PhoneGraphicsSettings graphics = PhoneGraphicsSettings.Load(GraphicsSettingsPath, DevicePower.IsPad());
         double appliedFactor = DevicePower.RenderScale();
-        _view.ShowSettings(appearance, graphics, appliedFactor, preserveScroll);
+        _view.ShowSettings(appearance, graphics, appliedFactor, preserveScroll, quickLaunch: ReadQuickLaunch());
     }
 
     private void SetAppearance(LauncherAppearanceMode mode)

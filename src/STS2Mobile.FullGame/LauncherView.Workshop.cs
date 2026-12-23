@@ -17,10 +17,12 @@ public sealed partial class LauncherView
     private LineEdit _workshopQuery = null!;
     private VBoxContainer _workshopResultsHost = null!;
     private Button _workshopSearch = null!;
+    private Button _workshopPopular = null!;
     private Button _workshopSubscribed = null!;
     private Button _workshopDownload = null!;
 
     public event Action? WorkshopRequested;
+    public event Action? WorkshopPopularRequested;
     public event Action<string>? WorkshopSearchRequested;
     public event Action? WorkshopSubscribedRequested;
     public event Action<ulong>? WorkshopItemRequested;
@@ -49,12 +51,18 @@ public sealed partial class LauncherView
         _workshopSearch.SizeFlagsStretchRatio = 0.85f;
         _workshopSearch.CustomMinimumSize = new Vector2(0, LauncherTheme.MinTouchTarget);
         _workshopSearch.AddThemeFontSizeOverride("font_size", LauncherTheme.SmallSize);
-        _workshopSubscribed = MakeSecondaryAction("Subscribed on Steam", () => WorkshopSubscribedRequested?.Invoke());
+        _workshopPopular = MakeSecondaryAction("Popular", () => WorkshopPopularRequested?.Invoke());
+        _workshopPopular.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        _workshopPopular.SizeFlagsStretchRatio = 0.9f;
+        _workshopPopular.CustomMinimumSize = new Vector2(0, LauncherTheme.MinTouchTarget);
+        _workshopPopular.AddThemeFontSizeOverride("font_size", LauncherTheme.SmallSize);
+        _workshopSubscribed = MakeSecondaryAction("Subscribed", () => WorkshopSubscribedRequested?.Invoke());
         _workshopSubscribed.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        _workshopSubscribed.SizeFlagsStretchRatio = 1.15f;
+        _workshopSubscribed.SizeFlagsStretchRatio = 1.0f;
         _workshopSubscribed.CustomMinimumSize = new Vector2(0, LauncherTheme.MinTouchTarget);
         _workshopSubscribed.AddThemeFontSizeOverride("font_size", LauncherTheme.SmallSize);
         buttonRow.AddChild(_workshopSearch);
+        buttonRow.AddChild(_workshopPopular);
         buttonRow.AddChild(_workshopSubscribed);
         searchBox.AddChild(buttonRow);
         _workshopSearchCard.AddChild(searchBox);
@@ -78,6 +86,7 @@ public sealed partial class LauncherView
         ClearChildren(_workshopResultsHost);
 
         _dynamicButtons.Add(_workshopSearch);
+        _dynamicButtons.Add(_workshopPopular);
         _dynamicButtons.Add(_workshopSubscribed);
 
         if (rows.Count > 0)

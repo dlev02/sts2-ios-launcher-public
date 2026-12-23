@@ -22,11 +22,12 @@ namespace STS2Mobile.FullGame;
 public partial class Launcher
 {
     private const string WorkshopFolderName = "workshop";
-    private const string WorkshopIntro = "Search the Slay the Spire 2 Workshop, list the mods you are subscribed to on Steam, or paste a mod's Workshop link or ID.";
+    private const string WorkshopIntro = "Browse popular Slay the Spire 2 Workshop mods, check your Steam subscriptions, or search by name, link, or ID.";
     private CancellationTokenSource? _workshopAttempt;
     private WorkshopAppInfo? _workshopApp;
     private string _workshopStatus = WorkshopIntro;
     private IReadOnlyList<WorkshopItem> _workshopResults = [];
+    private bool _workshopLoadedOnce;
     // The open item and the items it needs, the item last; null while the list shows.
     private IReadOnlyList<WorkshopItem>? _workshopItem;
     private WorkshopDownloadPlan? _workshopPlan;
@@ -36,8 +37,18 @@ public partial class Launcher
         _view.WorkshopRequested += () =>
         {
             _view.SetNotice(null);
+            if (!_workshopLoadedOnce && _workshopResults.Count == 0 && _login.HasStoredCredentials)
+            {
+                _workshopLoadedOnce = true;
+                EnterSubScreen(SubScreen.Workshop);
+                RunWorkshopAsync("Loading popular Workshop mods...", attempt => SearchWorkshopAsync("", attempt), ShowWorkshop)
+                    .FireAndForget("Workshop popular");
+                return;
+            }
             ShowWorkshop();
         };
+        _view.WorkshopPopularRequested += () => RunWorkshopAsync("Loading popular Workshop mods...", attempt => SearchWorkshopAsync("", attempt), ShowWorkshop)
+            .FireAndForget("Workshop popular");
         _view.WorkshopSearchRequested += text => RunWorkshopAsync("Searching the Steam Workshop...", attempt => SearchWorkshopAsync(text, attempt)).FireAndForget("Workshop search");
         _view.WorkshopSubscribedRequested += () => RunWorkshopAsync("Asking Steam for your subscriptions...", ListSubscribedAsync).FireAndForget("Workshop subscriptions");
         _view.WorkshopItemRequested += id => RunWorkshopAsync("Asking Steam about the mod...", attempt => OpenWorkshopItemAsync(id, attempt)).FireAndForget("Workshop item");
