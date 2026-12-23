@@ -71,6 +71,7 @@ public partial class Launcher : Control
     public override void _Ready()
     {
         SessionStats.Mark("launcher-ready");
+        SetLauncherIdlePower(true);
         GetTree().Root.CallDeferred(Node.MethodName.AddChild, new SessionStats());
         LauncherOrientation.UsePortrait(GetWindow());
         LauncherTheme.SyncAppearance(LauncherFolder);
@@ -89,6 +90,13 @@ public partial class Launcher : Control
         }
         _view.ShowWorking("Preparing the game...");
         StartupAsync().FireAndForget("Launcher startup");
+    }
+
+    private static void SetLauncherIdlePower(bool idle)
+    {
+        OS.LowProcessorUsageMode = idle;
+        OS.LowProcessorUsageModeSleepUsec = idle ? 33333 : 6900;
+        Engine.MaxFps = idle ? 30 : 0;
     }
 
     private void PollAppearance(double delta)
@@ -336,6 +344,7 @@ public partial class Launcher : Control
             if (_warmup.GetParent() == null) AddChild(_warmup);
             // Behind the launcher's own screen, which was there first.
             MoveChild(_warmup, 0);
+            SetLauncherIdlePower(false);
             try { await WarmShadersAsync(_stop.Token); }
             catch (OperationCanceledException) { return; }
             catch (Exception error)
@@ -345,6 +354,7 @@ public partial class Launcher : Control
                     openGameNext: true, skipWarmup: true);
                 return;
             }
+            finally { SetLauncherIdlePower(true); }
         }
         ShowReopen(Reopen, openGameNext: true);
     }
@@ -585,18 +595,20 @@ public partial class Launcher : Control
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { GD.PushWarning("Could not mark game launch log: " + error.Message); }
         try
         {
-            var graphics = PhoneGraphicsSettings.Load(ProjectSettings.GlobalizePath("user://" + PhoneGraphicsSettings.FileName));
+            var graphics = PhoneGraphicsSettings.Load(ProjectSettings.GlobalizePath("user://" + PhoneGraphicsSettings.FileName), DevicePower.IsPad());
+            SetLauncherIdlePower(false);
             await LauncherOrientation.UseGameAsync(GetWindow(), graphics.StartInPortrait, graphics.ScreenFit);
             await StartEntryAsync();
         }
         catch when (_entry?.GameCreated != true)
         {
-            // The game did not begin, so the player can try again, perhaps with another account, back on the launcher's portrait screens.
+            // The game did not begin, so the player can try again, perhaps with another account, back on the launcher's screens.
             RuntimeServices.Unbind();
             _lobbies?.Dispose();
             _lobbies = null;
             // The game's connection may be signed in once and held open; the launcher's next Steam request makes its own.
             _login.ReleaseRefreshToken();
+            SetLauncherIdlePower(true);
             LauncherOrientation.UsePortrait(GetWindow());
             _gameStartFailed = true;
             throw;
