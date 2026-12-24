@@ -62,6 +62,7 @@ public sealed partial class LauncherView
         if (canGoBack) visible.Add(_back);
         string? title = heading ?? StepHeading();
         Show(title, card == null ? question : card.Lead ?? "", form: false, navTitle: title ?? AppName, visible: visible.ToArray(), logOverride: question);
+        if (card is { HideSteps: true }) DrawSteps(null);
         _lastDynamicRebuild = () => ShowChoice(question, first, second, canGoBack, heading, card);
     }
 
@@ -81,6 +82,8 @@ public sealed partial class LauncherView
     private void FillChoiceCard(ChoiceCard card, string first, string? second)
     {
         ClearChildren(_choiceSection);
+        if (card.Callout is { } callout)
+            _choiceSection.AddChild(LauncherControls.MakeCalloutCard(callout.Title, callout.Text, LauncherIconKind.Warning, LauncherTheme.InkSecondary));
         var section = LauncherControls.Section(null, out var rows, card.Footer);
         _choiceSection.AddChild(section);
 
@@ -112,7 +115,7 @@ public sealed partial class LauncherView
         {
             var head = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
             head.AddThemeConstantOverride("separation", 24);
-            if (card.Icon is { } icon) head.AddChild(LauncherIcons.Make(icon, 62, LauncherTheme.Accent));
+            if (card.Icon is { } icon) head.AddChild(LauncherIcons.Make(icon, 62, LauncherTheme.InkSecondary));
             var name = LauncherTheme.Text(title, LauncherTheme.BodyStrong, LauncherTheme.RowTitleSize, LauncherTheme.Ink);
             name.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;

@@ -6,7 +6,7 @@ using STS2Mobile.Platform;
 namespace STS2Mobile.FullGame;
 
 /// <summary>
-/// The launcher's widgets: the back button, grouped sections, tappable rows with icons and chevrons, toggle switches,
+/// The launcher's widgets: the navigation bar's glass buttons, grouped sections, tappable rows with icons and chevrons, toggle switches,
 /// segmented pickers, pills, input fields, the spinner, section footers and callout cards.
 /// </summary>
 public static class LauncherControls
@@ -26,8 +26,7 @@ public static class LauncherControls
 
     public static VBoxContainer Section(string? title, out VBoxContainer rows, string? footer = null)
     {
-        var group = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        group.AddThemeConstantOverride("separation", 18);
+        var group = Group();
         if (!string.IsNullOrEmpty(title))
         {
             var heading = LauncherTheme.Text(title, LauncherTheme.BodyStrong, LauncherTheme.SmallSize, LauncherTheme.InkSecondary);
@@ -45,6 +44,14 @@ public static class LauncherControls
         return group;
     }
 
+    /// <summary>A card with its title above it and its footer below.</summary>
+    public static VBoxContainer Group()
+    {
+        var group = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        group.AddThemeConstantOverride("separation", 18);
+        return group;
+    }
+
     /// <summary>A grouped card around <paramref name="content"/>.</summary>
     public static PanelContainer Card(Control content, int padX = LauncherTheme.CardPadding, int padY = 36)
     {
@@ -59,11 +66,15 @@ public static class LauncherControls
     }
 
     /// <summary>iOS inset section footer: explanatory text beneath a grouped card.</summary>
-    public static MarginContainer FooterNote(string text)
+    public static MarginContainer FooterNote(string text) => FooterNote(text, out _);
+
+    public static MarginContainer FooterNote(string text, out Label note)
     {
-        var note = LauncherTheme.Text(text, LauncherTheme.Body, LauncherTheme.CaptionSize, LauncherTheme.InkSecondary);
+        note = LauncherTheme.Text(text, LauncherTheme.Body, LauncherTheme.CaptionSize, LauncherTheme.InkSecondary);
         note.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         note.AddThemeConstantOverride("line_spacing", 6);
+        // Notes on separate lines are separate thoughts.
+        note.AddThemeConstantOverride("paragraph_spacing", 16);
         return Inset(note);
     }
 
@@ -366,29 +377,25 @@ public static class LauncherControls
             button.AddThemeColorOverride(state, color);
     }
 
-    public static Control MakeBackButton(Action pressed, out Button button, out Label label, out Control chevron)
+    /// <summary>
+    /// A navigation bar button: a bare symbol on a glass circle, as on iOS 26 and later. <paramref name="text"/> is not drawn; VoiceOver
+    /// and automated taps read it.
+    /// </summary>
+    /// <param name="nudge">Moves a symbol that looks off centre, in canvas units.</param>
+    public static Button MakeGlassButton(string text, LauncherIconKind icon, float iconSize, Action pressed, out Control glyph, float nudge = 0)
     {
-        button = MakeHitArea("Back", () =>
+        Button button = MakeHitArea(text, () =>
         {
             DeviceHaptics.LightTap();
             pressed();
         });
-        button.CustomMinimumSize = new Vector2(220, LauncherTheme.MinTouchTarget);
-        button.AddThemeStyleboxOverride("pressed", new StyleBoxEmpty());
-        button.AddThemeStyleboxOverride("hover_pressed", new StyleBoxEmpty());
-        var box = new HBoxContainer
-        {
-            AnchorRight = 1,
-            AnchorBottom = 1,
-            MouseFilter = Control.MouseFilterEnum.Ignore,
-        };
-        box.AddThemeConstantOverride("separation", 6);
-        chevron = LauncherIcons.Make(LauncherIconKind.BackChevron, 58, () => LauncherTheme.Accent, stroke: 4.8f);
-        box.AddChild(chevron);
-        label = LauncherTheme.Text("Back", LauncherTheme.Body, LauncherTheme.NavTitleSize, LauncherTheme.Accent);
-        label.VerticalAlignment = VerticalAlignment.Center;
-        box.AddChild(label);
-        button.AddChild(box);
+        button.ThemeTypeVariation = LauncherTheme.GlassButton;
+        button.CustomMinimumSize = new Vector2(LauncherTheme.NavButtonSize, LauncherTheme.MinTouchTarget);
+        button.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
+        button.Draw += () => LauncherTheme.DrawGlassRim(button,
+            new Rect2(0, (button.Size.Y - LauncherTheme.NavButtonSize) / 2, LauncherTheme.NavButtonSize, LauncherTheme.NavButtonSize));
+        glyph = LauncherIcons.Make(icon, iconSize, () => LauncherTheme.Ink, stroke: 5f);
+        AddCentered(button, glyph, nudge);
         return button;
     }
 
@@ -472,6 +479,7 @@ public static class LauncherControls
         var bodyLabel = LauncherTheme.Text(body, LauncherTheme.Body, LauncherTheme.SmallSize, LauncherTheme.InkSecondary);
         bodyLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         bodyLabel.AddThemeConstantOverride("line_spacing", 6);
+        bodyLabel.AddThemeConstantOverride("paragraph_spacing", 16);
         lines.AddChild(bodyLabel);
         row.AddChild(lines);
         return Card(row, padY: 32);
@@ -481,7 +489,6 @@ public static class LauncherControls
     /// Builds a >= 44 pt action pill button whose visible display label (and optional icon) can differ from
     /// <paramref name="autoTapLabel"/> so automated simulator taps stay stable while players see display names.
     /// </summary>
-    /// <param name="slim">Draws the pill at a status badge's height inside the full touch area.</param>
     public static Control MakeActionPillButton(
         string autoTapLabel,
         string displayLabel,
@@ -490,8 +497,7 @@ public static class LauncherControls
         LauncherIconKind? icon,
         bool expandFill,
         Action pressed,
-        out Button button,
-        bool slim = false)
+        out Button button)
     {
         var container = new PanelContainer
         {
@@ -506,12 +512,7 @@ public static class LauncherControls
             DeviceHaptics.LightTap();
             pressed();
         });
-        StyleBoxFlat Shape(Color color)
-        {
-            var box = LauncherTheme.Box(color, Colors.Transparent, 0, LauncherTheme.ButtonRadius, 0, 0);
-            if (slim) box.ExpandMarginTop = box.ExpandMarginBottom = -26;
-            return box;
-        }
+        static StyleBoxFlat Shape(Color color) => LauncherTheme.Box(color, Colors.Transparent, 0, LauncherTheme.ButtonRadius, 0, 0);
         var normal = Shape(fill);
         var active = Shape(fill.Lerp(foreground, 0.20f));
         button.AddThemeStyleboxOverride("normal", normal);
@@ -542,7 +543,7 @@ public static class LauncherControls
         if (icon is { } kind)
             row.AddChild(LauncherIcons.Make(kind, 46, foreground, stroke: 4.0f));
 
-        var label = LauncherTheme.Text(displayLabel, LauncherTheme.BodyStrong, slim ? LauncherTheme.CaptionSize : LauncherTheme.SmallSize, foreground);
+        var label = LauncherTheme.Text(displayLabel, LauncherTheme.BodyStrong, LauncherTheme.SmallSize, foreground);
         label.HorizontalAlignment = HorizontalAlignment.Center;
         label.VerticalAlignment = VerticalAlignment.Center;
         if (expandFill)
@@ -555,25 +556,6 @@ public static class LauncherControls
         pad.AddChild(row);
         container.AddChild(pad);
         return container;
-    }
-
-    /// <summary>A >= 44 pt navigation bar button that is only an accent icon, its glyph in line with the page's right edge.</summary>
-    public static Button MakeNavIconButton(string autoTapLabel, LauncherIconKind icon, Action pressed, out Control glyph)
-    {
-        Button button = MakeHitArea(autoTapLabel, () =>
-        {
-            DeviceHaptics.LightTap();
-            pressed();
-        });
-        button.CustomMinimumSize = new Vector2(LauncherTheme.MinTouchTarget, LauncherTheme.MinTouchTarget);
-        button.SizeFlagsHorizontal = Control.SizeFlags.ShrinkEnd;
-        button.AddThemeStyleboxOverride("pressed", new StyleBoxEmpty());
-        button.AddThemeStyleboxOverride("hover_pressed", new StyleBoxEmpty());
-        var row = new HBoxContainer { AnchorRight = 1, AnchorBottom = 1, Alignment = BoxContainer.AlignmentMode.End, MouseFilter = Control.MouseFilterEnum.Ignore };
-        glyph = LauncherIcons.Make(icon, 64, () => LauncherTheme.Accent);
-        row.AddChild(glyph);
-        button.AddChild(row);
-        return button;
     }
 
     /// <summary>A >= 44 pt button that is only an icon.</summary>
@@ -603,9 +585,9 @@ public static class LauncherControls
         return button;
     }
 
-    private static void AddCentered(Button button, Control content)
+    private static void AddCentered(Button button, Control content, float nudge = 0)
     {
-        var center = new CenterContainer { AnchorRight = 1, AnchorBottom = 1, MouseFilter = Control.MouseFilterEnum.Ignore };
+        var center = new CenterContainer { AnchorRight = 1, AnchorBottom = 1, OffsetLeft = nudge, OffsetRight = nudge, MouseFilter = Control.MouseFilterEnum.Ignore };
         center.AddChild(content);
         button.AddChild(center);
     }

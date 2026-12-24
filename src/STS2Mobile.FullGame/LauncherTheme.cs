@@ -41,7 +41,9 @@ public static class LauncherTheme
         Color SegmentActiveFill,
         Color CautionFill,
         Color CautionBorder,
-        Color CautionText);
+        Color CautionText,
+        Color Glass,
+        Color GlassRim);
 
     public static readonly Palette LightPalette = new(
         Canvas: new("f2f2f7"),
@@ -69,7 +71,9 @@ public static class LauncherTheme
         SegmentActiveFill: new("ffffff"),
         CautionFill: new("ffebe9"),
         CautionBorder: new("ff3b30"),
-        CautionText: new("d70015"));
+        CautionText: new("d70015"),
+        Glass: new("ffffff"),
+        GlassRim: new(0, 0, 0, 0.10f));
 
     public static readonly Palette DarkPalette = new(
         Canvas: new("000000"),
@@ -97,7 +101,9 @@ public static class LauncherTheme
         SegmentActiveFill: new("636366"),
         CautionFill: new("2c1618"),
         CautionBorder: new("ff453a"),
-        CautionText: new("ffffff"));
+        CautionText: new("ffffff"),
+        Glass: new("2a2a2c"),
+        GlassRim: new(1, 1, 1, 0.34f));
 
     private static readonly LauncherAppearanceState Appearance = new();
 
@@ -110,7 +116,7 @@ public static class LauncherTheme
     public static Color Canvas => Current.Canvas;
     /// <summary>Inset grouped card and row surface.</summary>
     public static Color Surface => Current.Surface;
-    /// <summary>Pressed row state, secondary button fill, pill and track background.</summary>
+    /// <summary>Pressed row state, pill and track background.</summary>
     public static Color SurfaceElevated => Current.SurfaceElevated;
     /// <summary>Nested stat cell and form input surface inside a card.</summary>
     public static Color SubSurface => Current.SubSurface;
@@ -148,6 +154,11 @@ public static class LauncherTheme
     public static Color SwitchOffTrack => Current.SwitchOffTrack;
     /// <summary>Selected iOS segmented control pill.</summary>
     public static Color SegmentActiveFill => Current.SegmentActiveFill;
+    /// <summary>
+    /// Controls that float over the page, as Liquid Glass does on iOS 26 and later: the navigation bar's buttons and the dock's secondary
+    /// ones. Cards and rows are content and never use it. Nothing shows through: no page scrolls under these controls.
+    /// </summary>
+    public static Color Glass => Current.Glass;
 
     public const int LargeTitleSize = 88;
     public const int NavTitleSize = 44;
@@ -175,6 +186,8 @@ public static class LauncherTheme
     public const int ButtonRadius = 70;
     public const int FieldRadius = 44;
     public const int PillRadius = 40;
+    /// <summary>A navigation bar button, 44 points across on an iPhone.</summary>
+    public const int NavButtonSize = 118;
     public const int ProgressBarHeight = 12;
 
     public const string PrimaryButton = "PrimaryButton";
@@ -185,6 +198,7 @@ public static class LauncherTheme
     public const string QuietButton = "QuietButton";
     public const string AccentQuietButton = "AccentQuietButton";
     public const string RowButton = "RowButton";
+    public const string GlassButton = "GlassButton";
 
     private static readonly Lazy<Fonts> Loaded = new(LoadFonts);
     private static readonly Dictionary<(Font Font, int Spacing), Font> SpacedFonts = [];
@@ -254,8 +268,11 @@ public static class LauncherTheme
         theme.SetTypeVariation(QuietButton, "Button");
         theme.SetTypeVariation(AccentQuietButton, "Button");
         theme.SetTypeVariation(RowButton, "Button");
+        theme.SetTypeVariation(GlassButton, RowButton);
 
-        StyleButton(theme, "Button", p.SurfaceElevated, Colors.Transparent, p.Ink, ButtonSize, p.SurfaceElevated.Lerp(p.Ink, 0.10f), borderWidth: 0);
+        StyleButton(theme, "Button", p.Glass, Colors.Transparent, p.Ink, ButtonSize, GlassPressed, borderWidth: 0);
+        foreach (string state in new[] { "normal", "hover", "pressed", "hover_pressed" })
+            Lift((StyleBoxFlat)theme.GetStylebox(state, "Button"));
         StyleButton(theme, PrimaryButton, p.Accent, Colors.Transparent, p.OnAccent, ButtonSize, p.AccentPressed, borderWidth: 0);
         StyleButton(theme, TintedButton, p.AccentFill, Colors.Transparent, p.Accent, ButtonSize, p.AccentFill.Lerp(p.Accent, 0.18f), borderWidth: 0);
         StyleButton(theme, CautionButton, p.CautionFill, p.CautionBorder, p.CautionText, ButtonSize, p.CautionFill.Lerp(p.CautionBorder, 0.22f), borderWidth: 3);
@@ -264,6 +281,7 @@ public static class LauncherTheme
         StyleQuiet(theme, QuietButton, p.InkSecondary, p.Ink);
         StyleQuiet(theme, AccentQuietButton, p.Accent, p.AccentPressed);
         StyleRow(theme);
+        StyleGlassButton(theme);
 
         // LauncherField draws the box and its focus ring around the input and its buttons.
         var field = new StyleBoxEmpty();
@@ -306,7 +324,43 @@ public static class LauncherTheme
             FocusMode = Control.FocusModeEnum.None,
         };
         button.Pressed += pressed;
+        button.Draw += () =>
+        {
+            if (button.ThemeTypeVariation == "Button" && !button.Disabled) DrawGlassRim(button, new Rect2(Vector2.Zero, button.Size));
+        };
         return button;
+    }
+
+    /// <summary>
+    /// The edge of a glass capsule or circle, drawn over its fill: light catches the top and the bottom and fades out at the sides.
+    /// </summary>
+    public static void DrawGlassRim(CanvasItem canvas, Rect2 shape)
+    {
+        const int steps = 24;
+        const float width = 2.5f;
+        shape = shape.Grow(-width / 2);
+        float radius = MathF.Min(MathF.Min(shape.Size.X, shape.Size.Y) / 2, ButtonRadius);
+        Color rim = Current.GlassRim;
+        var points = new List<Vector2>();
+        var colors = new List<Color>();
+        for (int corner = 0; corner < 4; corner++)
+        {
+            // Clockwise on screen from the right side's lower corner.
+            var centre = new Vector2(corner is 0 or 3 ? shape.End.X - radius : shape.Position.X + radius, corner is 0 or 1 ? shape.End.Y - radius : shape.Position.Y + radius);
+            for (int step = 0; step <= steps; step++)
+            {
+                float angle = (corner + step / (float)steps) * Mathf.Pi / 2;
+                var normal = new Vector2(MathF.Cos(angle), MathF.Sin(angle));
+                Vector2 point = centre + normal * radius;
+                // Corners meet where a side has no length, and a doubled point would leave a tick in the line.
+                if (points.Count > 0 && (point.DistanceTo(points[^1]) < 0.5f || point.DistanceTo(points[0]) < 0.5f)) continue;
+                points.Add(point);
+                colors.Add(new Color(rim, rim.A * Mathf.Lerp(0.25f, 1f, normal.Y * normal.Y)));
+            }
+        }
+        points.Add(points[0]);
+        colors.Add(colors[0]);
+        canvas.DrawPolylineColors(points.ToArray(), colors.ToArray(), width, antialiased: true);
     }
 
     /// <summary>iOS inset grouped card surface, with its hairline edge.</summary>
@@ -434,6 +488,28 @@ public static class LauncherTheme
         theme.SetColor("font_disabled_color", type, InkTertiary);
         theme.SetFont("font", type, Spaced(BodyStrong, size));
         theme.SetFontSize("font_size", type, size);
+    }
+
+    private static Color GlassPressed => Glass.Lerp(Ink, 0.12f);
+
+    /// <summary>The soft shadow that parts white glass from the light page. On the black page it does not show.</summary>
+    private static void Lift(StyleBoxFlat box)
+    {
+        box.ShadowColor = new Color(0, 0, 0, 0.07f);
+        box.ShadowSize = 14;
+        box.ShadowOffset = new Vector2(0, 4);
+    }
+
+    /// <summary>A circle in the middle of a taller touch area. The button's text is not drawn, as on a row.</summary>
+    private static void StyleGlassButton(Theme theme)
+    {
+        foreach (string state in new[] { "normal", "hover", "pressed", "hover_pressed" })
+        {
+            var box = Box(state.EndsWith("pressed", StringComparison.Ordinal) ? GlassPressed : Glass, Colors.Transparent, 0, NavButtonSize / 2, 0, 0);
+            box.ExpandMarginTop = box.ExpandMarginBottom = -(MinTouchTarget - NavButtonSize) / 2;
+            Lift(box);
+            theme.SetStylebox(state, GlassButton, box);
+        }
     }
 
     private static void StyleQuiet(Theme theme, string type, Color color, Color pressed)

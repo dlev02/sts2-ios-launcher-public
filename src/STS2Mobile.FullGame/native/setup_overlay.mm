@@ -15,9 +15,10 @@
 // (LauncherOrientation.PadUnitsPerPoint).
 static const CGFloat STS2CanvasWidth = 1080.0, STS2PadUnitsPerPoint = 2.55;
 static const CGFloat STS2MaxContentWidth = 1760.0, STS2PhoneContentWidth = 1040.0, STS2WideContentWidth = 1500.0;
-static const CGFloat STS2LargeTitleSize = 88.0, STS2TitleSize = 44.0, STS2BodySize = 40.0, STS2SmallSize = 38.0;
+static const CGFloat STS2LargeTitleSize = 88.0, STS2TitleSize = 44.0, STS2BodySize = 40.0, STS2CaptionSize = 34.0;
 static const CGFloat STS2Side = 48.0, STS2TopInset = 12.0, STS2BottomInset = 28.0, STS2NavHeight = 128.0, STS2Gap = 40.0;
 static const CGFloat STS2CardRadius = 56.0, STS2BarHeight = 12.0, STS2ButtonHeight = 140.0, STS2DockGap = 24.0;
+static const CGFloat STS2CardPadding = 40.0, STS2FooterGap = 18.0, STS2EdgeFade = 64.0;
 static const CGFloat STS2StepHeight = 76.0, STS2NodeSize = 42.0, STS2NodeGap = 5.0, STS2RailX = 24.0, STS2RailWidth = 4.0,
 					 STS2LabelX = 76.0;
 
@@ -75,6 +76,22 @@ static void STS2Fill(UIView *card, UIView *content, CGFloat padX, CGFloat padY) 
 	]];
 }
 
+// The page fading out over the dock, as LauncherView.DrawEdgeFade. A tinted mask, so it follows a change between Light and Dark by itself.
+static UIImageView *STS2EdgeFadeView(void) {
+	UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(1.0, STS2EdgeFade)];
+	UIImage *mask = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+		CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+		NSArray *colors = @[ (id)[UIColor colorWithWhite:0.0 alpha:0.0].CGColor, (id)UIColor.blackColor.CGColor ];
+		CGGradientRef gradient = CGGradientCreateWithColors(space, (CFArrayRef)colors, NULL);
+		CGContextDrawLinearGradient(context.CGContext, gradient, CGPointZero, CGPointMake(0.0, STS2EdgeFade), 0);
+		CGGradientRelease(gradient);
+		CGColorSpaceRelease(space);
+	}];
+	UIImageView *view = [[UIImageView alloc] initWithImage:[mask imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate]];
+	view.tintColor = UIColor.systemGroupedBackgroundColor;
+	return view;
+}
+
 // The node of a step, the same SF Symbols as ClimbRail's. The state is 0 done, 1 current, 2 waiting.
 static UIImageView *STS2StepNode(NSInteger state, CGFloat unit) {
 	NSString *name = state == 0 ? @"checkmark.circle.fill" : (state == 1 ? @"circle.inset.filled" : @"circle");
@@ -109,11 +126,12 @@ static UIImageView *STS2StepNode(NSInteger state, CGFloat unit) {
 @property(strong, nonatomic) UILabel *title;
 @property(strong, nonatomic) UILabel *status;
 @property(strong, nonatomic) UILabel *note;
+@property(strong, nonatomic) UIView *footer;
 @property(strong, nonatomic) UILabel *percent;
 @property(strong, nonatomic) UIActivityIndicatorView *spinner;
 @property(strong, nonatomic) UIProgressView *bar;
 @property(strong, nonatomic) UIView *dock;
-@property(strong, nonatomic) UIView *dockDivider;
+@property(strong, nonatomic) UIView *dockFade;
 @property(strong, nonatomic) UIButton *button;
 // What the views were built for, so a turn or a resized window builds them again only when that changed.
 @property(nonatomic) CGFloat unit;
@@ -162,7 +180,7 @@ static UIWindow *STS2KeyWindow(void) {
 	[self buildIfNeeded];
 	[super layoutSubviews];
 	[self.shell layoutIfNeeded];
-	[self updateDivider];
+	[self updateDockFade];
 }
 
 - (void)safeAreaInsetsDidChange {
@@ -171,13 +189,13 @@ static UIWindow *STS2KeyWindow(void) {
 }
 
 - (void)scrollViewDidScroll:(UIScrollView *)scrollView {
-	[self updateDivider];
+	[self updateDockFade];
 }
 
-// As in the launcher, the line over the dock shows only while the page goes on under it.
-- (void)updateDivider {
+// As in the launcher, the page fades over the dock only while it goes on under it.
+- (void)updateDockFade {
 	CGFloat below = _scroll.contentSize.height - _scroll.contentOffset.y - _scroll.bounds.size.height;
-	_dockDivider.hidden = below <= 4.0 * _unit;
+	_dockFade.alpha = MAX(0.0, MIN(1.0, below / (STS2EdgeFade * _unit)));
 }
 
 - (void)buildIfNeeded {
@@ -217,12 +235,11 @@ static UIWindow *STS2KeyWindow(void) {
 	_steps.axis = UILayoutConstraintAxisVertical;
 	STS2Fill(_stepsCard, _steps, 36.0 * unit, 26.0 * unit);
 
-	// What is happening now, what to know about it, and how far it is: the launcher's progress card.
+	// What is happening now and how far it is, and under the card what to know about it: the launcher's progress card and its footer.
 	_status = STS2Label(STS2BodySize * unit, UIFontWeightRegular, UIColor.labelColor);
-	_note = STS2Label(STS2SmallSize * unit, UIFontWeightRegular, UIColor.secondaryLabelColor);
-	UIStackView *lines = [[UIStackView alloc] initWithArrangedSubviews:@[ _status, _note ]];
-	lines.axis = UILayoutConstraintAxisVertical;
-	lines.spacing = 6.0 * unit;
+	_note = STS2Label(STS2CaptionSize * unit, UIFontWeightRegular, UIColor.secondaryLabelColor);
+	_footer = [[UIView alloc] init];
+	STS2Fill(_footer, _note, STS2CardPadding * unit, 0.0);
 
 	_percent = STS2Label(STS2BodySize * unit, UIFontWeightRegular, UIColor.secondaryLabelColor);
 	_percent.font = [UIFont monospacedDigitSystemFontOfSize:STS2BodySize * unit weight:UIFontWeightRegular];
@@ -234,7 +251,7 @@ static UIWindow *STS2KeyWindow(void) {
 	_spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
 	[_spinner setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
 
-	UIStackView *header = [[UIStackView alloc] initWithArrangedSubviews:@[ _spinner, lines, _percent ]];
+	UIStackView *header = [[UIStackView alloc] initWithArrangedSubviews:@[ _spinner, _status, _percent ]];
 	header.alignment = UIStackViewAlignmentTop;
 	header.spacing = 24.0 * unit;
 
@@ -248,7 +265,7 @@ static UIWindow *STS2KeyWindow(void) {
 	progress.axis = UILayoutConstraintAxisVertical;
 	progress.spacing = 30.0 * unit;
 	UIView *progressCard = STS2Card(unit);
-	STS2Fill(progressCard, progress, 40.0 * unit, 36.0 * unit);
+	STS2Fill(progressCard, progress, STS2CardPadding * unit, 36.0 * unit);
 
 	// The page scrolls over the button's dock, so nothing long runs under the button.
 	_scroll = [[UIScrollView alloc] init];
@@ -256,17 +273,17 @@ static UIWindow *STS2KeyWindow(void) {
 	_scroll.alwaysBounceVertical = NO;
 	_scroll.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
 
-	UIStackView *column = [[UIStackView alloc] initWithArrangedSubviews:@[ _title, _stepsCard, progressCard ]];
+	UIStackView *column = [[UIStackView alloc] initWithArrangedSubviews:@[ _title, _stepsCard, progressCard, _footer ]];
 	column.axis = UILayoutConstraintAxisVertical;
 	column.spacing = STS2Gap * unit;
+	[column setCustomSpacing:STS2FooterGap * unit afterView:progressCard];
 	column.translatesAutoresizingMaskIntoConstraints = NO;
 	[_scroll addSubview:column];
 
 	_dock = [[UIView alloc] init];
-	_dockDivider = [[UIView alloc] init];
-	_dockDivider.backgroundColor = UIColor.separatorColor;
-	_dockDivider.translatesAutoresizingMaskIntoConstraints = NO;
-	[_dock addSubview:_dockDivider];
+	_dockFade = STS2EdgeFadeView();
+	_dockFade.translatesAutoresizingMaskIntoConstraints = NO;
+	[_dock addSubview:_dockFade];
 
 	_button = [STS2PrimaryButton buttonWithType:UIButtonTypeCustom];
 	_button.backgroundColor = UIColor.systemBlueColor;
@@ -308,10 +325,10 @@ static UIWindow *STS2KeyWindow(void) {
 		[column.widthAnchor constraintLessThanOrEqualToConstant:maxWidth],
 		[_bar.heightAnchor constraintEqualToConstant:STS2BarHeight * unit],
 
-		[_dockDivider.topAnchor constraintEqualToAnchor:_dock.topAnchor],
-		[_dockDivider.leadingAnchor constraintEqualToAnchor:_dock.leadingAnchor],
-		[_dockDivider.trailingAnchor constraintEqualToAnchor:_dock.trailingAnchor],
-		[_dockDivider.heightAnchor constraintEqualToConstant:MAX(0.5, 2.0 * unit)],
+		[_dockFade.bottomAnchor constraintEqualToAnchor:_dock.topAnchor],
+		[_dockFade.leadingAnchor constraintEqualToAnchor:_dock.leadingAnchor],
+		[_dockFade.trailingAnchor constraintEqualToAnchor:_dock.trailingAnchor],
+		[_dockFade.heightAnchor constraintEqualToConstant:STS2EdgeFade * unit],
 		[_button.topAnchor constraintEqualToAnchor:_dock.topAnchor constant:26.0 * unit],
 		[_button.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-STS2BottomInset * unit],
 		[_button.centerXAnchor constraintEqualToAnchor:_dock.centerXAnchor],
@@ -328,14 +345,15 @@ static UIWindow *STS2KeyWindow(void) {
 	}
 	[self showSteps:_stepLine ?: @""];
 	_title.text = _titleText;
-	// The first line is what is happening now, and the rest is what to know about it.
+	BOOL measured = _fraction >= 0, hasButton = _buttonText.length > 0;
+	// The first line is what is happening now, and the rest is what to know about it. On a screen that waits for its button the rest is
+	// what to do, so it stays in the card.
 	NSRange end = [_statusText rangeOfString:@"\n"];
-	BOOL split = _statusText && end.location != NSNotFound;
+	BOOL split = _statusText && !hasButton && end.location != NSNotFound;
 	_status.text = split ? [_statusText substringToIndex:end.location] : _statusText;
 	_note.text = split ? [_statusText substringFromIndex:NSMaxRange(end)] : nil;
-	_note.hidden = !split;
+	_footer.hidden = !split;
 
-	BOOL measured = _fraction >= 0, hasButton = _buttonText.length > 0;
 	_bar.hidden = _percent.hidden = !measured;
 	if (measured) {
 		float fraction = MIN(_fraction, 1.0f);

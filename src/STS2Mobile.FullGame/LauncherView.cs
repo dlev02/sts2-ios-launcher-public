@@ -32,14 +32,12 @@ public sealed partial class LauncherView
     private readonly MarginContainer _pagePad;
     private readonly MarginContainer _dockPad;
     private readonly Button _back;
-    private readonly Label _backLabel;
-    private readonly Control _backChevron;
+    private readonly Control _backIcon;
     private readonly Label _navTitle;
     private readonly Button _navRight;
     private readonly Control _navRightIcon;
-    private readonly ColorRect _navDivider;
-    private readonly ColorRect _dockDivider;
     private readonly ScrollContainer _pageScroll;
+    private readonly Control _edgeFade;
     private readonly Control _scrollIndicator;
     private readonly VBoxContainer _page;
     private readonly Label _heading;
@@ -49,11 +47,13 @@ public sealed partial class LauncherView
     private readonly Label _noticeText;
     private readonly VBoxContainer _homeHero;
     private readonly ClimbRail _climb = new();
+    private readonly VBoxContainer _progress;
     private readonly PanelContainer _progressCard;
     private readonly Control _spinner;
     private readonly ProgressBar _bar;
     private readonly Label _percentLabel;
     private readonly Label _progressText;
+    private readonly Control _progressFooter;
     private readonly Label _progressNote;
     private readonly Label _status;
     private readonly PanelContainer _formCard;
@@ -151,8 +151,10 @@ public sealed partial class LauncherView
 
         var navBar = new HBoxContainer { CustomMinimumSize = new Vector2(0, LauncherTheme.MinTouchTarget), SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         navBar.AddThemeConstantOverride("separation", 12);
-        var leftSlot = new Control { CustomMinimumSize = new Vector2(220, LauncherTheme.MinTouchTarget), MouseFilter = Control.MouseFilterEnum.Pass };
-        leftSlot.AddChild(LauncherControls.MakeBackButton(() => BackRequested?.Invoke(), out _back, out _backLabel, out _backChevron));
+        // Both sides are as wide, so the title stays in the middle.
+        var leftSlot = new HBoxContainer { CustomMinimumSize = new Vector2(LauncherTheme.NavButtonSize, LauncherTheme.MinTouchTarget) };
+        _back = LauncherControls.MakeGlassButton("Back", LauncherIconKind.BackChevron, 70, () => BackRequested?.Invoke(), out _backIcon, nudge: -2);
+        leftSlot.AddChild(_back);
         navBar.AddChild(leftSlot);
 
         _navTitle = LauncherTheme.Text(AppName, LauncherTheme.BodyStrong, LauncherTheme.NavTitleSize, LauncherTheme.Ink);
@@ -162,18 +164,16 @@ public sealed partial class LauncherView
         _navTitle.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         navBar.AddChild(_navTitle);
 
-        var rightSlot = new HBoxContainer { CustomMinimumSize = new Vector2(220, LauncherTheme.MinTouchTarget), Alignment = BoxContainer.AlignmentMode.End };
-        _navRight = LauncherControls.MakeNavIconButton("About", LauncherIconKind.About, () => AboutRequested?.Invoke(), out _navRightIcon);
+        var rightSlot = new HBoxContainer { CustomMinimumSize = leftSlot.CustomMinimumSize };
+        _navRight = LauncherControls.MakeGlassButton("About", LauncherIconKind.Info, 62, () => AboutRequested?.Invoke(), out _navRightIcon);
         _navRight.Visible = false;
         rightSlot.AddChild(_navRight);
         navBar.AddChild(rightSlot);
 
-        // Each part of the page centers its own content, so the page scrolls from the screen's edges and the dividers reach them.
+        // Each part of the page centers its own content, so the page scrolls from the screen's edges.
         _navPad = new MarginContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _navPad.AddChild(navBar);
         shell.AddChild(_navPad);
-        _navDivider = new ColorRect { Color = Colors.Transparent, CustomMinimumSize = new Vector2(0, 2), MouseFilter = Control.MouseFilterEnum.Ignore };
-        shell.AddChild(_navDivider);
 
         // Scrolls on every screen, so content is not cut off on shorter iPhones.
         _pageScroll = new ScrollContainer
@@ -187,13 +187,16 @@ public sealed partial class LauncherView
         _pageScroll.ScrollStarted += CancelPressedScrollButtons;
         var pageArea = new MarginContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ExpandFill };
         pageArea.AddChild(_pageScroll);
+        _edgeFade = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
+        _edgeFade.Draw += DrawEdgeFade;
+        pageArea.AddChild(_edgeFade);
         _scrollIndicator = new Control { MouseFilter = Control.MouseFilterEnum.Ignore, Modulate = Colors.Transparent };
         _scrollIndicator.Draw += DrawScrollIndicator;
         pageArea.AddChild(_scrollIndicator);
         shell.AddChild(pageArea);
 
         _pagePad = new MarginContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Pass };
-        _pagePad.AddThemeConstantOverride("margin_top", 16);
+        _pagePad.AddThemeConstantOverride("margin_top", 28);
         _pageScroll.AddChild(_pagePad);
 
         _page = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
@@ -221,7 +224,6 @@ public sealed partial class LauncherView
         _notice.AddChild(noticeRow);
 
         _homeHero = new VBoxContainer { Visible = false, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        _homeHero.AddThemeConstantOverride("separation", 12);
 
         var progressBox = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         progressBox.AddThemeConstantOverride("separation", 30);
@@ -232,19 +234,9 @@ public sealed partial class LauncherView
         _progressText = LauncherTheme.Text("", LauncherTheme.Body, LauncherTheme.BodySize, LauncherTheme.Ink);
         _progressText.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _progressText.AddThemeConstantOverride("line_spacing", 8);
-        _progressNote = LauncherTheme.Text("", LauncherTheme.Body, LauncherTheme.SmallSize, LauncherTheme.InkSecondary);
-        _progressNote.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        _progressNote.AddThemeConstantOverride("line_spacing", 6);
-        var progressLines = new VBoxContainer
-        {
-            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-            SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
-            MouseFilter = Control.MouseFilterEnum.Ignore,
-        };
-        progressLines.AddThemeConstantOverride("separation", 6);
-        progressLines.AddChild(_progressText);
-        progressLines.AddChild(_progressNote);
-        progressHeader.AddChild(progressLines);
+        _progressText.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        _progressText.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        progressHeader.AddChild(_progressText);
         _percentLabel = LauncherTheme.Text("", LauncherTheme.Figures, LauncherTheme.BodySize, LauncherTheme.InkSecondary);
         _percentLabel.CustomMinimumSize = new Vector2(140f, 0f);
         _percentLabel.HorizontalAlignment = HorizontalAlignment.Right;
@@ -253,12 +245,18 @@ public sealed partial class LauncherView
         progressBox.AddChild(progressHeader);
         _bar = new ProgressBar { MaxValue = 1, Step = 0.001, ShowPercentage = false, CustomMinimumSize = new Vector2(0, LauncherTheme.ProgressBarHeight), MouseFilter = Control.MouseFilterEnum.Ignore };
         progressBox.AddChild(_bar);
+        // What to know about it goes under the card, as on every other screen.
+        _progress = LauncherControls.Group();
+        _progress.Visible = false;
         _progressCard = LauncherControls.Card(progressBox);
-        _progressCard.Visible = false;
+        _progress.AddChild(_progressCard);
+        _progressFooter = LauncherControls.FooterNote("", out _progressNote);
+        _progress.AddChild(_progressFooter);
 
         _status = LauncherTheme.Text("", LauncherTheme.Body, LauncherTheme.BodySize, LauncherTheme.InkSecondary);
         _status.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _status.AddThemeConstantOverride("line_spacing", 10);
+        _status.AddThemeConstantOverride("paragraph_spacing", 16);
 
         _accountField = new LauncherControls.LauncherField("Steam account name", LineEdit.VirtualKeyboardTypeEnum.Default, secret: false, () => LauncherTheme.SubSurface);
         _passwordField = new LauncherControls.LauncherField("Password", LineEdit.VirtualKeyboardTypeEnum.Password, secret: true, () => LauncherTheme.SubSurface, trimOnPaste: false);
@@ -311,10 +309,8 @@ public sealed partial class LauncherView
 
         _dockWrap = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _dockWrap.AddThemeConstantOverride("separation", 0);
-        _dockDivider = new ColorRect { Color = Colors.Transparent, CustomMinimumSize = new Vector2(0, 2), MouseFilter = Control.MouseFilterEnum.Ignore };
-        _dockWrap.AddChild(_dockDivider);
         _dockPad = new MarginContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        _dockPad.AddThemeConstantOverride("margin_top", 24);
+        _dockPad.AddThemeConstantOverride("margin_top", 26);
         // Two buttons to a row where the page is wide, one where it is not (LayOutDock).
         _dock = new HFlowContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, Alignment = FlowContainer.AlignmentMode.Center };
         _dock.AddThemeConstantOverride("h_separation", DockGap);
@@ -355,7 +351,7 @@ public sealed partial class LauncherView
             _dock.AddChild(button);
         }
 
-        foreach (Control control in new Control[] { _heading, _notice, _homeHero, _climb.Control, _progressCard, _status, _formCard, _qrFrame, _rows, _accountSection })
+        foreach (Control control in new Control[] { _heading, _notice, _homeHero, _climb.Control, _progress, _status, _formCard, _qrFrame, _rows, _accountSection })
             _page.AddChild(control);
 
         Control[] choice = CreateChoiceControls(_page);
@@ -369,7 +365,7 @@ public sealed partial class LauncherView
 
         _switchable =
         [
-            _back, _navRight, _heading, _homeHero, _progressCard, _formCard, _accountField.Root, _passwordField.Root, _guardCodeField.Root, _formSubmit,
+            _back, _navRight, _heading, _homeHero, _progress, _formCard, _accountField.Root, _passwordField.Root, _guardCodeField.Root, _formSubmit,
             _qrFrame, _rows, _accountSection, _play, _playOnline, _download, _useAccount, _useQr, _choiceFirst, _choiceSecond,
             _chooseVersion, _signInAgain,
             .. choice, .. version, .. mods, .. workshop, .. settings, .. tools, .. cloud, .. backups,
@@ -403,7 +399,7 @@ public sealed partial class LauncherView
                 break;
             default:
                 BuildHomeHero(screen);
-                BuildHomeSections(screen.Rows);
+                BuildHomeSections(screen);
                 visible.Add(_homeHero);
                 visible.Add(_rows);
                 visible.Add(_play);
@@ -414,7 +410,7 @@ public sealed partial class LauncherView
         if (screen.OfferSignInAgain) visible.Add(_signInAgain);
         if (canGoBack) visible.Add(_back);
 
-        // Home's own title carries the name and the readiness line, so neither the navigation bar nor the status repeats them.
+        // Home's own title carries the name, so the navigation bar does not repeat it. The status is only for when something went wrong.
         bool isHome = screen.Kind == EntryKind.Home;
         string statusText = isHome && !screen.OfferSignInAgain ? "" : screen.Status;
         Show(isHome ? null : screen.Heading, statusText, form: false, navTitle: screen.Heading, visible: visible.ToArray(), home: isHome);
@@ -427,8 +423,7 @@ public sealed partial class LauncherView
         _backdrop.Color = LauncherTheme.Canvas;
         UpdateNavChrome();
         _navTitle.AddThemeColorOverride("font_color", LauncherTheme.Ink);
-        _backLabel.AddThemeColorOverride("font_color", LauncherTheme.Accent);
-        _backChevron.QueueRedraw();
+        _backIcon.QueueRedraw();
         _heading.AddThemeColorOverride("font_color", LauncherTheme.Ink);
         _progressCard.AddThemeStyleboxOverride("panel", LauncherTheme.CardBox());
         _progressText.AddThemeColorOverride("font_color", LauncherTheme.Ink);
@@ -532,7 +527,7 @@ public sealed partial class LauncherView
         string[] lines = status.Split('\n', 2);
         _progressText.Text = lines[0];
         _progressNote.Text = lines.Length > 1 ? lines[1] : "";
-        _progressNote.Visible = lines.Length > 1;
+        _progressFooter.Visible = lines.Length > 1;
         _spinner.Visible = !measured;
         _bar.Visible = measured;
         _percentLabel.Visible = measured;
@@ -543,7 +538,7 @@ public sealed partial class LauncherView
             _bar.Value = clamped;
             _percentLabel.Text = $"{(int)Math.Round(clamped * 100)}%";
         }
-        var visible = new List<Control> { _progressCard };
+        var visible = new List<Control> { _progress };
         if (canGoBack) visible.Add(_back);
         string? heading = StepHeading();
         Show(heading, "", form: false, navTitle: heading ?? AppName, visible: visible.ToArray(), logOverride: status);
@@ -740,9 +735,25 @@ public sealed partial class LauncherView
     private void UpdateNavChrome()
     {
         var bar = _pageScroll.GetVScrollBar();
-        _navDivider.Color = bar.Value > 4 ? LauncherTheme.Separator : Colors.Transparent;
-        _dockDivider.Color = bar.Value + bar.Page < bar.MaxValue - 4 ? LauncherTheme.Separator : Colors.Transparent;
+        _edgeFade.QueueRedraw();
         _navTitle.Text = _hasLargeTitle && _pageScroll.ScrollVertical <= 96 ? _restingNavTitle : _compactNavTitle;
+    }
+
+    /// <summary>The page fades out under the navigation bar and over the dock while there is more of it, as iOS 26 and later do in place of a line.</summary>
+    private void DrawEdgeFade()
+    {
+        const float height = 64;
+        var bar = _pageScroll.GetVScrollBar();
+        Vector2 size = _edgeFade.Size;
+        Color solid = LauncherTheme.Canvas, clear = new(solid, 0);
+        void Fade(float from, float to, double hidden)
+        {
+            // Grows with the first bit of scrolling, so it never pops in.
+            Color start = clear.Lerp(solid, (float)Math.Clamp(hidden / height, 0, 1));
+            _edgeFade.DrawPolygon([new(0, from), new(size.X, from), new(size.X, to), new(0, to)], [start, start, clear, clear]);
+        }
+        if (bar.Value > 0) Fade(0, height, bar.Value);
+        if (_dockWrap.Visible && bar.MaxValue - bar.Page - bar.Value is > 0 and var below) Fade(size.Y, size.Y - height, below);
     }
 
     /// <summary>Shows the scroll position at the screen's edge while the page moves, as iOS does.</summary>
@@ -792,30 +803,6 @@ public sealed partial class LauncherView
             title.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             _homeHero.AddChild(title);
         }
-
-        var line = new HFlowContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        line.AddThemeConstantOverride("h_separation", 28);
-        line.AddThemeConstantOverride("v_separation", 0);
-        _homeHero.AddChild(line);
-
-        bool offline = screen.Status.Contains("offline", StringComparison.OrdinalIgnoreCase);
-        var ready = new HBoxContainer { SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, MouseFilter = Control.MouseFilterEnum.Ignore };
-        ready.AddThemeConstantOverride("separation", 12);
-        ready.AddChild(LauncherIcons.Make(offline ? LauncherIconKind.OfflineReady : LauncherIconKind.Check, 48, LauncherTheme.InkSecondary));
-        ready.AddChild(LauncherTheme.Text(offline ? "Offline ready" : "Installed", LauncherTheme.Body, LauncherTheme.SmallSize, LauncherTheme.InkSecondary));
-        line.AddChild(ready);
-
-        // A pill only for what the player can act on, and it opens the screen for it.
-        void AddPill(string row, Func<string, string?> label)
-        {
-            if (screen.Rows.FirstOrDefault(r => r.Label == row) is not { } known || label(known.Value) is not { } text) return;
-            line.AddChild(LauncherControls.MakeActionPillButton(text, text, LauncherTheme.AccentFill, LauncherTheme.Accent, icon: null, expandFill: false,
-                () => OpenRow(row), out var button, slim: true));
-            _dynamicButtons.Add(button);
-        }
-        AddPill(EntryScreen.GameVersionRow, value => value == UpdateAvailable ? value : null);
-        AddPill(EntryScreen.ModsRow, value => ModsPending(value) ? "Mods pending" : null);
-        AddPill(EntryScreen.ToolsRow, value => value.Length > 0 ? value : null);
     }
 
     /// <summary>
@@ -835,19 +822,21 @@ public sealed partial class LauncherView
 
     private static bool ModsPending(string value) => value.StartsWith("Changes", StringComparison.Ordinal);
 
-    private void BuildHomeSections(IReadOnlyList<HomeRow> rows)
+    private void BuildHomeSections(EntryScreen screen)
     {
         ClearChildren(_rows);
-        var byLabel = rows.ToDictionary(row => row.Label, StringComparer.Ordinal);
-        AddHomeGroup([EntryScreen.GameVersionRow, EntryScreen.CloudSavesRow, EntryScreen.ModsRow], byLabel);
+        var byLabel = screen.Rows.ToDictionary(row => row.Label, StringComparer.Ordinal);
+        // That the game is installed goes without saying where it can be played. That it needs no connection does not.
+        bool offline = screen.Status == EntryScreen.ReadyOfflineText(LauncherTheme.DeviceNoun());
+        AddHomeGroup([EntryScreen.GameVersionRow, EntryScreen.CloudSavesRow, EntryScreen.ModsRow], byLabel, offline ? "Ready to play offline." : null);
         AddHomeGroup([EntryScreen.SettingsRow, EntryScreen.AccountRow, EntryScreen.ToolsRow, EntryScreen.AboutRow], byLabel);
     }
 
-    private void AddHomeGroup(string[] labels, Dictionary<string, HomeRow> byLabel)
+    private void AddHomeGroup(string[] labels, Dictionary<string, HomeRow> byLabel, string? footer = null)
     {
         var items = labels.Where(byLabel.ContainsKey).Select(label => byLabel[label]).ToList();
         if (items.Count == 0) return;
-        var section = LauncherControls.Section(null, out var container);
+        var section = LauncherControls.Section(null, out var container, footer);
         for (int i = 0; i < items.Count; i++)
         {
             if (i > 0) container.AddChild(LauncherControls.InsetDivider(LauncherControls.IconTextInset));

@@ -132,8 +132,8 @@ public sealed class GameInstallFlow
         // Before anything is deleted.
         if (check.Problem != GameVersionProblem.None) return GameInstallMessages.Problem(check, name, device);
         long download = GameInstaller.DownloadBytes(plan);
-        await AskAsync(GameInstallMessages.Confirm(check, download, _installer.HasGameFiles, installed, other, otherName, device), DownloadLabel(branch), null, attempt,
-            card: ConfirmCard(check, download, _installer.HasGameFiles, installed, other, otherName, device));
+        await AskAsync(GameInstallMessages.Confirm(check, download, _installer.HasGameFiles, installed, other, otherName, device), DownloadLabel(branch), null, attempt, SwitchHeading(installed, branch),
+            ConfirmCard(check, download, _installer.HasGameFiles, installed, other, otherName, device));
         string? backup = null;
         if (GameInstallMessages.IsSwitch(installed, branch))
         {
@@ -221,6 +221,10 @@ public sealed class GameInstallFlow
 
     internal const string ChooseHeading = "Choose a version";
 
+    /// <summary>The confirmation's heading for a switch, or null for the setup step's own.</summary>
+    internal static string? SwitchHeading(InstalledBuild? installed, string branch) =>
+        GameInstallMessages.IsSwitch(installed, branch) ? "Switch to " + GameInstallMessages.Name(branch) : null;
+
     internal static string DownloadLabel(string branch) => "Download " + GameInstallMessages.Name(branch);
 
     /// <summary>What <see cref="GameInstallMessages.ChooseVersion"/> asks, with each version as a row to tap.</summary>
@@ -248,14 +252,17 @@ public sealed class GameInstallFlow
         if (other != null) notes.Add(GameInstallMessages.Short(other, otherName!, device));
         if (GameInstallMessages.IsSwitch(installed, branch))
         {
-            if (installed!.Branch == GameInstaller.BetaBranch && branch == GameInstaller.NormalBranch) notes.Add(GameInstallMessages.BetaToStable);
-            notes.Add(GameInstallMessages.BackedUpFirst);
+            bool toStable = installed!.Branch == GameInstaller.BetaBranch && branch == GameInstaller.NormalBranch;
+            notes.Add((toStable ? GameInstallMessages.BetaToStable + " " : "") + GameInstallMessages.BackedUpFirst);
         }
         notes.Add(GameInstallMessages.KeptOn(device));
-        if (!check.Tested) notes.Add(GameInstallMessages.UntestedNote(check, device));
-        if (GameInstallMessages.LeftOutNote(check) is { } leftOut) notes.Add(leftOut);
-        return new(Lead: replacesGame ? $"The game on this {device} is deleted before the download starts." : null, Rows: rows,
-            Footer: string.Join("\n", notes), FirstIcon: LauncherIconKind.OfflineReady);
+        // What this app does not know about the build stands apart from what happens to the saves.
+        (string, string)? untested = null;
+        string? leftOut = GameInstallMessages.LeftOutNote(check);
+        if (!check.Tested) untested = ("Untested build", GameInstallMessages.UntestedNote(check, device) + (leftOut == null ? "" : "\n" + leftOut));
+        else if (leftOut != null) notes.Add(leftOut);
+        return new(Lead: replacesGame ? $"The game on this {device} is deleted before the download starts." : null, Callout: untested, Rows: rows,
+            Footer: string.Join("\n", notes), FirstIcon: LauncherIconKind.OfflineReady, HideSteps: installed != null && replacesGame);
     }
 
     private Task<bool> AskAsync(string question, string first, string? second, CancellationToken attempt, string? heading = null, ChoiceCard? card = null) =>

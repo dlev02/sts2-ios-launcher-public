@@ -23,6 +23,8 @@ public enum LauncherIconKind
     Settings,
     Tools,
     About,
+    /// <summary>The bare letter, for a button that is already a circle.</summary>
+    Info,
     Backup,
     Check,
     Warning,
@@ -140,13 +142,14 @@ public static class LauncherIcons
         LauncherIconKind.OfflineReady => ("arrow.down.circle.fill", 1.18f, Medium),
         LauncherIconKind.GameVersion => ("square.stack.3d.up.fill", 1.37f, Medium),
         LauncherIconKind.Cloud => ("icloud.fill", 1.42f, Medium),
-        LauncherIconKind.CloudDownload => ("icloud.and.arrow.down", 1.42f, Medium),
-        LauncherIconKind.CloudUpload => ("icloud.and.arrow.up", 1.42f, Medium),
+        LauncherIconKind.CloudDownload => ("icloud.and.arrow.down.fill", 1.42f, Medium),
+        LauncherIconKind.CloudUpload => ("icloud.and.arrow.up.fill", 1.42f, Medium),
         LauncherIconKind.Mods => ("puzzlepiece.extension.fill", 1.39f, Medium),
         LauncherIconKind.Account => ("person.crop.circle.fill", 1.18f, Medium),
-        LauncherIconKind.Settings => ("gearshape.fill", 1.21f, Medium),
+        LauncherIconKind.Settings => ("gear", 1.31f, Medium),
         LauncherIconKind.Tools => ("wrench.and.screwdriver.fill", 1.42f, Medium),
-        LauncherIconKind.About => ("info.circle", 1.18f, Medium),
+        LauncherIconKind.About => ("info.circle.fill", 1.18f, Medium),
+        LauncherIconKind.Info => ("info", 1.14f, Medium),
         LauncherIconKind.Backup => ("clock.arrow.circlepath", 1.20f, Medium),
         LauncherIconKind.Check => ("checkmark.circle.fill", 1.18f, Medium),
         LauncherIconKind.Warning => ("exclamationmark.triangle.fill", 1.24f, Medium),
@@ -274,6 +277,11 @@ public static class LauncherIcons
                 c.DrawArc(center, r, 0, Mathf.Tau, 32, color, stroke * 0.85f, true);
                 c.DrawCircle(new(w * 0.5f, h * 0.34f), stroke * 0.55f, color);
                 c.DrawLine(new(w * 0.5f, h * 0.46f), new(w * 0.5f, h * 0.68f), color, stroke * 0.85f, true);
+                break;
+
+            case LauncherIconKind.Info:
+                c.DrawCircle(new(w * 0.5f, h * 0.22f), stroke * 0.85f, color, antialiased: true);
+                c.DrawLine(new(w * 0.5f, h * 0.40f), new(w * 0.5f, h * 0.82f), color, stroke, true);
                 break;
 
             case LauncherIconKind.Backup:

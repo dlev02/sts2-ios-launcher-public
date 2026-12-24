@@ -10,7 +10,7 @@ namespace STS2Mobile.FullGame;
 
 /// <summary>
 /// <c>STS2_SCREEN=&lt;name&gt;</c> opens one launcher screen with made-up content and does nothing else, for a screenshot of it with nobody
-/// there. Nothing goes to Steam and no file is touched. Names: start, home, home-mods, home-attention, mods-empty, mods, workshop, workshop-item,
+/// there. Nothing goes to Steam and no file is touched. Names: start, home, home-offline, home-mods, home-attention, mods-empty, mods, workshop, workshop-item,
 /// mods-pending, mods-callouts, mods-refused, mods-code, mods-relay, mods-delete, failed, version, version-update, version-stable,
 /// version-offline, switch, notprepared, cloud, cloud-modded, cloud-error, backups, backups-empty, backup-restore, account,
 /// account-signout, settings, settings-custom, scroll-check, tools, tools-confirm, tools-queued, tools-unavailable, about, download, progress,
@@ -72,6 +72,9 @@ public static class LauncherPreview
                 break;
             case "home":
                 view.ShowEntry(EntryScreen.For(facts));
+                break;
+            case "home-offline":
+                view.ShowEntry(EntryScreen.For(facts with { OwnershipConfirmed = true }));
                 break;
             case "home-mods":
                 view.ShowEntry(EntryScreen.For(facts with { ModsEnabled = true, CodeModsOn = true, OwnershipConfirmed = true }));
@@ -141,7 +144,7 @@ public static class LauncherPreview
             case "switch":
                 view.Step = SetupStep.Download;
                 view.ShowChoice(GameInstallMessages.Confirm(new GameVersionCheck(GameVersionProblem.None, StableNow, null, 4_760_000_000), 1_150_000_000, replacesGame: true, Beta, device: device),
-                    GameInstallFlow.DownloadLabel(StableNow.Branch), null, canGoBack: true,
+                    GameInstallFlow.DownloadLabel(StableNow.Branch), null, canGoBack: true, GameInstallFlow.SwitchHeading(Beta, StableNow.Branch),
                     card: GameInstallFlow.ConfirmCard(new(GameVersionProblem.None, StableNow, null, 4_760_000_000), 1_150_000_000, true, Beta, null, null, device));
                 break;
             case "confirm":
