@@ -16,8 +16,12 @@ public static class LauncherOrientation
     private const long TurnLimitMilliseconds = 2000;
     private const float PadUnitsPerPoint = 2.55f;
 
+    /// <summary>True once the window has switched to game scale, so launcher resize handlers never overwrite it.</summary>
+    public static bool InGame { get; private set; }
+
     public static void UseLauncher(Window window)
     {
+        InGame = false;
         if (!DevicePower.IsPad() && LauncherTheme.DeviceNoun() != "iPad")
         {
             UsePortrait(window);
@@ -32,6 +36,7 @@ public static class LauncherOrientation
 
     public static void ApplyLauncherScale(Window window)
     {
+        if (InGame) return;
         if (!DevicePower.IsPad() && LauncherTheme.DeviceNoun() != "iPad")
         {
             if (window.ContentScaleSize != LauncherTheme.PortraitCanvas)
@@ -53,6 +58,7 @@ public static class LauncherOrientation
 
     public static void UsePortrait(Window window)
     {
+        InGame = false;
         SafeAreaCanvas.SetPortrait(false);
         ScreenOrientation.SetDeferEdges(false);
         ScreenOrientation.Set(landscape: false);
@@ -63,6 +69,7 @@ public static class LauncherOrientation
     /// <summary>Enters the game's chosen orientation (landscape unless Portrait Mode + Set Portrait as Default are enabled).</summary>
     public static Task UseGameAsync(Window window, bool portrait, ScreenFit screenFit)
     {
+        InGame = true;
         SafeAreaCanvas.SetScreenFit(screenFit);
         return portrait ? UseGamePortraitAsync(window) : UseLandscapeAsync(window, screenFit);
     }

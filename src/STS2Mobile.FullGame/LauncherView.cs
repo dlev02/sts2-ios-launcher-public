@@ -914,7 +914,7 @@ public sealed partial class LauncherView
 
     private void FitToScreen()
     {
-        if (!GodotObject.IsInstanceValid(_root) || !_root.Visible) return;
+        if (!GodotObject.IsInstanceValid(_root) || !_root.Visible || LauncherOrientation.InGame) return;
         if (_root.GetWindow() is { } hostWindow)
             LauncherOrientation.ApplyLauncherScale(hostWindow);
         var (canvas, window, scale) = MeasureScreen();

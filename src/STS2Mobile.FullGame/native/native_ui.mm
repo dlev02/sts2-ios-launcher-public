@@ -136,6 +136,60 @@ extern "C" __attribute__((visibility("default"))) int sts2_ui_system_font_path(i
 	}
 }
 
+extern "C" __attribute__((visibility("default"))) int sts2_ui_app_display_name(char *outName, int capacity) {
+	if (!outName || capacity <= 1) {
+		return 0;
+	}
+	@autoreleasepool {
+		NSDictionary *info = NSBundle.mainBundle.infoDictionary;
+		NSString *name = [info objectForKey:@"CFBundleDisplayName"];
+		if (![name isKindOfClass:NSString.class] || name.length == 0) {
+			name = [info objectForKey:@"CFBundleName"];
+		}
+		if (![name isKindOfClass:NSString.class] || name.length == 0) {
+			return 0;
+		}
+		const char *utf8 = name.UTF8String;
+		size_t len = utf8 ? strlen(utf8) : 0;
+		if (!utf8 || len == 0 || len + 1 > (size_t)capacity) {
+			return 0;
+		}
+		memcpy(outName, utf8, len + 1);
+		return 1;
+	}
+}
+
+extern "C" __attribute__((visibility("default"))) int sts2_ui_bundle_resource_path(
+	const char *relativePath, char *outPath, int capacity) {
+	if (!relativePath || !outPath || capacity <= 1) {
+		return 0;
+	}
+	@autoreleasepool {
+		NSString *rel = [NSString stringWithUTF8String:relativePath];
+		if (!rel || rel.length == 0 || [rel hasPrefix:@"/"] || [rel containsString:@".."]) {
+			return 0;
+		}
+		NSString *resDir = NSBundle.mainBundle.resourcePath;
+		if (!resDir || resDir.length == 0) {
+			return 0;
+		}
+		NSString *full = [resDir stringByAppendingPathComponent:rel];
+		BOOL isDir = NO;
+		if (![NSFileManager.defaultManager fileExistsAtPath:full isDirectory:&isDir] || isDir ||
+			![NSFileManager.defaultManager isReadableFileAtPath:full]) {
+			return 0;
+		}
+		const char *utf8 = full.fileSystemRepresentation;
+		size_t len = utf8 ? strlen(utf8) : 0;
+		if (!utf8 || len == 0 || len + 1 > (size_t)capacity) {
+			return 0;
+		}
+		memcpy(outPath, utf8, len + 1);
+		return 1;
+	}
+}
+
 __attribute__((used)) static void *volatile gNativeUiExports[] = {
-	(void *)&sts2_ui_render_sf_symbol, (void *)&sts2_ui_system_font_path
+	(void *)&sts2_ui_render_sf_symbol, (void *)&sts2_ui_system_font_path,
+	(void *)&sts2_ui_app_display_name, (void *)&sts2_ui_bundle_resource_path
 };
