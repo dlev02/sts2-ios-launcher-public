@@ -28,7 +28,7 @@ public sealed partial class LauncherView
     private Control[] CreateModControls(VBoxContainer page, Container actions)
     {
         _modsSection = new VBoxContainer { Visible = false, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        _modsSection.AddThemeConstantOverride("separation", 40);
+        _modsSection.AddThemeConstantOverride("separation", LauncherTheme.SectionGap);
         page.AddChild(_modsSection);
 
         _modApply = MakePrimaryAction("Apply changes", () => ModChangesApplyRequested?.Invoke());
@@ -87,7 +87,7 @@ public sealed partial class LauncherView
         {
             _modsSection.AddChild(LauncherControls.MakeCalloutCard(
                 "Blocked network connections", lastStartRefused,
-                LauncherIconKind.Warning, LauncherTheme.Accent));
+                LauncherIconKind.Warning, LauncherTheme.InkSecondary));
         }
 
         if (signInNote != null)
@@ -244,7 +244,7 @@ public sealed partial class LauncherView
                 "Turn on what " + mod.Name + " needs",
                 LauncherTheme.AccentFill,
                 LauncherTheme.Accent,
-                LauncherIconKind.Check,
+                icon: null,
                 expandFill: true,
                 () => ModDependenciesRequested?.Invoke(id),
                 out var fixBtn);

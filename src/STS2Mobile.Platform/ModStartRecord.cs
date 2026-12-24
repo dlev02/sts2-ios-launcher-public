@@ -63,7 +63,7 @@ public sealed record ModStartRecord(DateTimeOffset Started, bool ReachedMenu, IR
         ModStartLine line = mod.State switch
         {
             ModStartState.Failed => new($"Failed at the last start: {mod.Reason ?? "the game's loader gave no reason."}"
-                + (SteamMultiplayer ? "" : " That start had no Steam multiplayer: if this mod uses Steam lobbies, turn on Steam multiplayer before Play."), true),
+                + (SteamMultiplayer ? "" : " That start had no Steam multiplayer: if this mod uses Steam lobbies, start with Play Online instead."), true),
             ModStartState.Skipped => new($"Not loaded at the last start: {mod.Reason}", true),
             ModStartState.NotReached => new(StoppedIn == id ? "The last start stopped while this mod was loading." : "The last start stopped before this mod loaded.", true),
             _ when mod.FailedPatches.Count > 0 => new(FailedPatchesText(mod.FailedPatches), true),

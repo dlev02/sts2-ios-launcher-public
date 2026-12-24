@@ -86,7 +86,7 @@ public sealed class ModPackageImportTests : IDisposable
         Assert.Equal("Lib and Plain contain code. A code mod runs inside the app with the same access the app has, "
             + "as code mods do on a desktop.\nLib's code uses the network.\n\nThe app turns away a mod's connections to sites other than Steam and Mega Crit, "
             + "but it cannot stop code written to get around that.\n\nPlaying with code mods needs your Steam sign-in behind Face ID or the passcode. "
-            + "The app asks for it only when you press Play with Steam multiplayer on.\nCancel any Face ID or passcode prompt after the game starts. It can only come from a mod."
+            + "The app asks for it only when you press Play Online.\nCancel any Face ID or passcode prompt after the game starts. It can only come from a mod."
             + "\n\nA code mod can change the app's copy of the game and keep running after you turn it off or delete it, even with code mods off. "
             + "Only deleting the app removes it for certain.\nOnly add them if you trust where they came from.",
             asked.Message);

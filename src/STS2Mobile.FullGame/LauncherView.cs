@@ -50,6 +50,7 @@ public sealed partial class LauncherView
     private readonly ProgressBar _bar;
     private readonly Label _percentLabel;
     private readonly Label _progressText;
+    private readonly Label _progressNote;
     private readonly Label _status;
     private readonly PanelContainer _formCard;
     private readonly LauncherControls.LauncherField _accountField;
@@ -195,7 +196,7 @@ public sealed partial class LauncherView
         _pageScroll.AddChild(_pagePad);
 
         _page = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        _page.AddThemeConstantOverride("separation", 36);
+        _page.AddThemeConstantOverride("separation", 40);
         _pagePad.AddChild(_page);
 
         _heading = LauncherTheme.Text("", LauncherTheme.Heading, LauncherTheme.LargeTitleSize, LauncherTheme.Ink);
@@ -230,9 +231,19 @@ public sealed partial class LauncherView
         _progressText = LauncherTheme.Text("", LauncherTheme.Body, LauncherTheme.BodySize, LauncherTheme.Ink);
         _progressText.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _progressText.AddThemeConstantOverride("line_spacing", 8);
-        _progressText.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        _progressText.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        progressHeader.AddChild(_progressText);
+        _progressNote = LauncherTheme.Text("", LauncherTheme.Body, LauncherTheme.SmallSize, LauncherTheme.InkSecondary);
+        _progressNote.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _progressNote.AddThemeConstantOverride("line_spacing", 6);
+        var progressLines = new VBoxContainer
+        {
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+            SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+        };
+        progressLines.AddThemeConstantOverride("separation", 6);
+        progressLines.AddChild(_progressText);
+        progressLines.AddChild(_progressNote);
+        progressHeader.AddChild(progressLines);
         _percentLabel = LauncherTheme.Text("", LauncherTheme.Figures, LauncherTheme.BodySize, LauncherTheme.InkSecondary);
         _percentLabel.CustomMinimumSize = new Vector2(140f, 0f);
         _percentLabel.HorizontalAlignment = HorizontalAlignment.Right;
@@ -293,10 +304,10 @@ public sealed partial class LauncherView
         _qrFrame.AddChild(_qr);
 
         _rows = new VBoxContainer { Visible = false, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        _rows.AddThemeConstantOverride("separation", 36);
+        _rows.AddThemeConstantOverride("separation", LauncherTheme.SectionGap);
 
         _accountSection = new VBoxContainer { Visible = false, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        _accountSection.AddThemeConstantOverride("separation", 40);
+        _accountSection.AddThemeConstantOverride("separation", LauncherTheme.SectionGap);
 
         _dockWrap = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         _dockWrap.AddThemeConstantOverride("separation", 0);
@@ -416,6 +427,7 @@ public sealed partial class LauncherView
         _heading.AddThemeColorOverride("font_color", LauncherTheme.Ink);
         _progressCard.AddThemeStyleboxOverride("panel", LauncherTheme.CardBox());
         _progressText.AddThemeColorOverride("font_color", LauncherTheme.Ink);
+        _progressNote.AddThemeColorOverride("font_color", LauncherTheme.InkSecondary);
         _percentLabel.AddThemeColorOverride("font_color", LauncherTheme.InkSecondary);
         _spinner.QueueRedraw();
         _status.AddThemeColorOverride("font_color", LauncherTheme.InkSecondary);
@@ -510,7 +522,11 @@ public sealed partial class LauncherView
     {
         _dynamicButtons.Clear();
         bool measured = fraction >= 0;
-        _progressText.Text = status;
+        // The first line is what is happening now, and the rest is what to know about it.
+        string[] lines = status.Split('\n', 2);
+        _progressText.Text = lines[0];
+        _progressNote.Text = lines.Length > 1 ? lines[1] : "";
+        _progressNote.Visible = lines.Length > 1;
         _spinner.Visible = !measured;
         _bar.Visible = measured;
         _percentLabel.Visible = measured;

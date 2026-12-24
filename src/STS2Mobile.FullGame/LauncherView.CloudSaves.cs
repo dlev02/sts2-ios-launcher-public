@@ -23,7 +23,7 @@ public sealed partial class LauncherView
     private Control[] CreateCloudControls(VBoxContainer page)
     {
         _cloudSection = new VBoxContainer { Visible = false, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        _cloudSection.AddThemeConstantOverride("separation", 40);
+        _cloudSection.AddThemeConstantOverride("separation", LauncherTheme.SectionGap);
         page.AddChild(_cloudSection);
 
         var box = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };

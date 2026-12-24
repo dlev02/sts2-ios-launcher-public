@@ -27,7 +27,7 @@ public sealed partial class LauncherView
     private Control[] CreateSettingsControls(VBoxContainer page)
     {
         _settingsSection = new VBoxContainer { Visible = false, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        _settingsSection.AddThemeConstantOverride("separation", 40);
+        _settingsSection.AddThemeConstantOverride("separation", LauncherTheme.SectionGap);
         page.AddChild(_settingsSection);
         return [_settingsSection];
     }
@@ -108,7 +108,7 @@ public sealed partial class LauncherView
         const float titleWidth = 560, pickerWidth = 840;
         var pad = new MarginContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         pad.AddThemeConstantOverride("margin_left", LauncherTheme.CardPadding);
-        pad.AddThemeConstantOverride("margin_right", LauncherTheme.CardPadding - 8);
+        pad.AddThemeConstantOverride("margin_right", LauncherTheme.CardPadding);
         pad.AddThemeConstantOverride("margin_top", 12);
         pad.AddThemeConstantOverride("margin_bottom", 12);
 

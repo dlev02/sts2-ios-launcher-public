@@ -225,8 +225,8 @@ LiveContainer's own folder for the app, apart from an installed copy.
   first. Only add mods you trust.
 - **Online co-op** requires an imported multiplayer mod. The launcher provides Steam lobbies, relay connections
   and voice audio. For [Quick Match](https://github.com/MikeMikerson/sts-mods-quickmatch-workshop/releases),
-  download the iPhone ZIP, import it through **Mods > Import from Files**, turn on mods and **Steam multiplayer
-  this launch**, and start the game.
+  download the iPhone ZIP, import it through **Mods > Import from Files**, turn on mods, and start
+  the game with **Play Online**.
 
 ## Game versions
 

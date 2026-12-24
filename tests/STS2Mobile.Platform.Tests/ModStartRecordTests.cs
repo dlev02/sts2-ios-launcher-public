@@ -73,7 +73,7 @@ public sealed class ModStartRecordTests : IDisposable
     }
 
     [Fact]
-    public void AModThatFailedInAStartWithoutSteamMultiplayerIsToldToTurnItOn()
+    public void AModThatFailedInAStartWithoutSteamMultiplayerIsToldToPlayOnline()
     {
         new ModStartRecord(DateTimeOffset.UnixEpoch, true, [new("QuickMatch", "QuickMatch", ModStartState.Failed, "The launcher has not bound Steam lobbies.")],
             SteamMultiplayer: false).Write(_folder);
@@ -82,7 +82,7 @@ public sealed class ModStartRecordTests : IDisposable
 
         Assert.False(record.SteamMultiplayer);
         Assert.Equal("Failed at the last start: The launcher has not bound Steam lobbies. That start had no Steam multiplayer: if this mod uses Steam lobbies, "
-            + "turn on Steam multiplayer before Play.", record.Line("QuickMatch")!.Text);
+            + "start with Play Online instead.", record.Line("QuickMatch")!.Text);
     }
 
     [Fact]

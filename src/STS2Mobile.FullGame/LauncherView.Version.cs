@@ -23,7 +23,7 @@ public sealed partial class LauncherView
     private Control[] CreateVersionControls(VBoxContainer page, Container actions)
     {
         _versionFacts = new VBoxContainer { Visible = false, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        _versionFacts.AddThemeConstantOverride("separation", 40);
+        _versionFacts.AddThemeConstantOverride("separation", LauncherTheme.SectionGap);
         page.AddChild(_versionFacts);
 
         _versionUpdate = VersionButton(VersionScreen.UpdateLabel, VersionAction.Update);
@@ -123,7 +123,7 @@ public sealed partial class LauncherView
                 displayValue = StripTestedTag(displayValue);
             }
             col.AddChild(top);
-            var val = LauncherTheme.Text(displayValue, LauncherTheme.Figures, LauncherTheme.BodySize, LauncherTheme.Ink);
+            var val = LauncherTheme.Text(displayValue, LauncherTheme.Body, LauncherTheme.BodySize, LauncherTheme.Ink);
             val.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             col.AddChild(val);
             pad.AddChild(col);

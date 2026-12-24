@@ -332,7 +332,7 @@ public static class LauncherControls
         foreach (string state in ButtonStates)
             button.AddThemeStyleboxOverride(state, style);
         SetFontColor(button, active ? LauncherTheme.Ink : LauncherTheme.InkSecondary);
-        button.AddThemeFontOverride("font", active ? LauncherTheme.BodyStrong : LauncherTheme.Body);
+        button.AddThemeFontOverride("font", LauncherTheme.Spaced(active ? LauncherTheme.BodyStrong : LauncherTheme.Body, fontSize));
         button.AddThemeFontSizeOverride("font_size", fontSize);
         button.Pressed += pressed;
         return button;
@@ -653,7 +653,7 @@ public static class LauncherControls
             }
 
             _pasteButton = MakeAccessory("Paste", PasteFromClipboard);
-            _pasteButton.AddThemeFontOverride("font", LauncherTheme.Body);
+            _pasteButton.AddThemeFontOverride("font", LauncherTheme.Spaced(LauncherTheme.Body, LauncherTheme.BodySize));
             _pasteButton.AddThemeFontSizeOverride("font_size", LauncherTheme.BodySize);
             row.AddChild(_pasteButton);
 

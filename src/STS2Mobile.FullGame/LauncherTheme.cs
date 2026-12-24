@@ -167,6 +167,8 @@ public static class LauncherTheme
     /// <summary>A page at least this wide sets the dock's buttons side by side.</summary>
     public const float WideContentWidth = 1500;
     public const int SidePadding = 48;
+    /// <summary>Space between the cards and sections of a page.</summary>
+    public const int SectionGap = 48;
     /// <summary>Left and right padding inside a card. Section titles and footers line up with it.</summary>
     public const int CardPadding = 40;
     public const int CardRadius = 56;
@@ -185,11 +187,26 @@ public static class LauncherTheme
     public const string RowButton = "RowButton";
 
     private static readonly Lazy<Fonts> Loaded = new(LoadFonts);
+    private static readonly Dictionary<(Font Font, int Spacing), Font> SpacedFonts = [];
 
     public static Font Heading => Loaded.Value.Heading;
     public static Font Body => Loaded.Value.Body;
     public static Font BodyStrong => Loaded.Value.BodyStrong;
     public static Font Figures => Loaded.Value.Figures;
+
+    /// <summary>
+    /// The font with the letter spacing iOS gives San Francisco at this size, tighter in text and looser in large titles, which the engine
+    /// leaves out. The monospaced and bundled fonts need none.
+    /// </summary>
+    public static Font Spaced(Font font, int size)
+    {
+        int spacing = size switch { < SmallSize => 0, < CardTitleSize => -1, < LargeTitleSize => -2, _ => 1 };
+        if (spacing == 0 || !Loaded.Value.FromSystem || font == Figures || font is not FontVariation variation) return font;
+        if (SpacedFonts.TryGetValue((font, spacing), out var known)) return known;
+        var spaced = (FontVariation)variation.Duplicate();
+        spaced.SpacingGlyph = spacing;
+        return SpacedFonts[(font, spacing)] = spaced;
+    }
 
     /// <summary>
     /// Reloads the persisted preference from disk and resolves the effective Light/Dark palette against
@@ -256,6 +273,7 @@ public static class LauncherTheme
         theme.SetColor("font_placeholder_color", "LineEdit", p.InkTertiary);
         theme.SetColor("caret_color", "LineEdit", p.Accent);
         theme.SetColor("selection_color", "LineEdit", p.AccentFill);
+        theme.SetFont("font", "LineEdit", Spaced(Body, BodySize));
         theme.SetFontSize("font_size", "LineEdit", BodySize);
 
         theme.SetStylebox("background", "ProgressBar", Box(p.SurfaceElevated, Colors.Transparent, 0, ProgressBarHeight / 2, 0, 0));
@@ -271,7 +289,7 @@ public static class LauncherTheme
     public static Label Text(string text, Font font, int size, Color color)
     {
         var label = new Label { Text = text, MouseFilter = Control.MouseFilterEnum.Ignore };
-        label.AddThemeFontOverride("font", font);
+        label.AddThemeFontOverride("font", Spaced(font, size));
         label.AddThemeFontSizeOverride("font_size", size);
         label.AddThemeColorOverride("font_color", color);
         return label;
@@ -353,7 +371,7 @@ public static class LauncherTheme
             Font figures = Load(3) is { } mono && Weight(mono, 450) is { } monoFont && Draws(monoFont)
                 ? monoFont
                 : Weight(LoadBundledFont("res://fonts/AtkinsonHyperlegibleMono.ttf"), 450);
-            return new Fonts(heading, body, bodyStrong, figures);
+            return new Fonts(heading, body, bodyStrong, figures, FromSystem: true);
         }
         catch (Exception error)
         {
@@ -387,7 +405,7 @@ public static class LauncherTheme
     {
         Font body = LoadBundledFont("res://fonts/AtkinsonHyperlegibleNext.ttf");
         Font figures = LoadBundledFont("res://fonts/AtkinsonHyperlegibleMono.ttf");
-        return new Fonts(Weight(body, 700), Weight(body, 400), Weight(body, 650), Weight(figures, 450));
+        return new Fonts(Weight(body, 700), Weight(body, 400), Weight(body, 650), Weight(figures, 450), FromSystem: false);
     }
 
     private static Font Weight(Font font, int weight, int? opticalSize = null)
@@ -414,7 +432,7 @@ public static class LauncherTheme
         foreach (string state in new[] { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color" })
             theme.SetColor(state, type, text);
         theme.SetColor("font_disabled_color", type, InkTertiary);
-        theme.SetFont("font", type, BodyStrong);
+        theme.SetFont("font", type, Spaced(BodyStrong, size));
         theme.SetFontSize("font_size", type, size);
     }
 
@@ -428,7 +446,7 @@ public static class LauncherTheme
         theme.SetColor("font_pressed_color", type, pressed);
         theme.SetColor("font_hover_pressed_color", type, pressed);
         theme.SetColor("font_disabled_color", type, InkTertiary);
-        theme.SetFont("font", type, BodyStrong);
+        theme.SetFont("font", type, Spaced(BodyStrong, ButtonSize));
         theme.SetFontSize("font_size", type, ButtonSize);
     }
 
@@ -449,5 +467,5 @@ public static class LauncherTheme
         theme.SetFontSize("font_size", RowButton, 1);
     }
 
-    private sealed record Fonts(Font Heading, Font Body, Font BodyStrong, Font Figures);
+    private sealed record Fonts(Font Heading, Font Body, Font BodyStrong, Font Figures, bool FromSystem);
 }

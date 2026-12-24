@@ -39,7 +39,7 @@ public sealed partial class LauncherView
     private Control[] CreateBackupControls(VBoxContainer page, Container actions)
     {
         _backupsSection = new VBoxContainer { Visible = false, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        _backupsSection.AddThemeConstantOverride("separation", 40);
+        _backupsSection.AddThemeConstantOverride("separation", LauncherTheme.SectionGap);
         page.AddChild(_backupsSection);
 
         _backupRestore = MakePrimaryAction(RestoreBackupLabel, () => BackupRestoreRequested?.Invoke());

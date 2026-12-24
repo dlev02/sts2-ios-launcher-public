@@ -36,8 +36,8 @@ public static class ModPackageImport
         }
         if (mods.Any(mod => mod.Reach.HasFlag(ModCodeReach.Network)))
             text.Append("\n\nThe app turns away a mod's connections to sites other than Steam and Mega Crit, but it cannot stop code written to get around that.");
-        text.Append("\n\nPlaying with code mods needs your Steam sign-in behind Face ID or the passcode. The app asks for it only when you press Play "
-            + "with Steam multiplayer on.\nCancel any Face ID or passcode prompt after the game starts. It can only come from a mod."
+        text.Append("\n\nPlaying with code mods needs your Steam sign-in behind Face ID or the passcode. The app asks for it only when you press "
+            + "Play Online.\nCancel any Face ID or passcode prompt after the game starts. It can only come from a mod."
             + "\n\nA code mod can change the app's copy of the game and keep running after you turn it off or delete it, even with code mods off. "
             + "Only deleting the app removes it for certain.");
         return text.Append($"\nOnly add {(one ? "it" : "them")} if you trust where {(one ? "it" : "they")} came from.").ToString();

@@ -10,7 +10,7 @@ namespace STS2Mobile.FullGame;
 
 /// <summary>
 /// <c>STS2_SCREEN=&lt;name&gt;</c> opens one launcher screen with made-up content and does nothing else, for a screenshot of it with nobody
-/// there. Nothing goes to Steam and no file is touched. Names: start, home, home-mods, mods-empty, mods, workshop, workshop-item,
+/// there. Nothing goes to Steam and no file is touched. Names: start, home, home-mods, home-attention, mods-empty, mods, workshop, workshop-item,
 /// mods-pending, mods-callouts, mods-refused, mods-code, mods-relay, mods-delete, failed, version, version-update, version-stable,
 /// version-offline, switch, notprepared, cloud, cloud-modded, cloud-error, backups, backups-empty, backup-restore, account,
 /// account-signout, settings, settings-custom, scroll-check, tools, tools-confirm, tools-queued, tools-unavailable, about, download, progress,
@@ -74,7 +74,10 @@ public static class LauncherPreview
                 view.ShowEntry(EntryScreen.For(facts));
                 break;
             case "home-mods":
-                view.ShowEntry(EntryScreen.For(facts with { ModsEnabled = true }));
+                view.ShowEntry(EntryScreen.For(facts with { ModsEnabled = true, CodeModsOn = true, OwnershipConfirmed = true }));
+                break;
+            case "home-attention":
+                view.ShowEntry(EntryScreen.For(facts with { ModsEnabled = true, UpdateAvailable = true, ModChangesPending = true, UnlockAllQueued = true, OwnershipConfirmed = true }));
                 break;
             case "mods-empty":
                 view.ShowMods([], false, pending: false);

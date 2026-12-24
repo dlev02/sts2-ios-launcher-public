@@ -429,7 +429,7 @@ public partial class Launcher : Control
         bool signedIn = _login.HasStoredCredentials;
         var (version, branch, update) = _noGameReason == null ? InstalledSummary() : default;
         bool reopen = ModChangesPending && ModChangesNeedReopen;
-        // With changes Play will prepare, the Steam multiplayer switch is for the mods Play starts with.
+        // With changes Play will prepare, Play Online is offered for the mods Play starts with.
         bool codeMods = ModChangesPending && !reopen ? CodeModsOn(ModsOnAtPlay) : _codeMods;
         var screen = EntryScreen.For(new LauncherFacts(signedIn, signedIn ? _login.AccountName : null, _noGameReason, underWay, version, branch, update, ModLaunchSettings.Enabled,
             _login.OwnershipConfirmed, ModChangesPending, UnlockAllRequest.IsQueued(LauncherFolder), AppAbout.Version()?.Version, codeMods, _steamMultiplayer, LauncherTheme.DeviceNoun(),

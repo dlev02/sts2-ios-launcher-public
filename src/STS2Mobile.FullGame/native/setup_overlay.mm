@@ -198,7 +198,7 @@ static UIWindow *STS2KeyWindow(void) {
 	// The steps card, drawn like the cards of LauncherControls.Section.
 	UIView *stepsCard = [[UIView alloc] init];
 	stepsCard.backgroundColor = UIColor.secondarySystemGroupedBackgroundColor;
-	stepsCard.layer.cornerRadius = 32.0 * unit;
+	stepsCard.layer.cornerRadius = 56.0 * unit;
 	_steps = [[UIStackView alloc] init];
 	_steps.axis = UILayoutConstraintAxisVertical;
 	_steps.translatesAutoresizingMaskIntoConstraints = NO;
@@ -245,7 +245,7 @@ static UIWindow *STS2KeyWindow(void) {
 
 	_button = [STS2PrimaryButton buttonWithType:UIButtonTypeCustom];
 	_button.backgroundColor = UIColor.systemBlueColor;
-	_button.layer.cornerRadius = 30.0 * unit;
+	_button.layer.cornerRadius = STS2ButtonHeight / 2.0 * unit;
 	_button.titleLabel.font = [UIFont systemFontOfSize:46.0 * unit weight:UIFontWeightSemibold];
 	[_button setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
 	[_button setTitleColor:UIColor.whiteColor forState:UIControlStateHighlighted];

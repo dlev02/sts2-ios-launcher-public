@@ -30,11 +30,11 @@ public sealed partial class LauncherView
     private Control[] CreateToolsControls(VBoxContainer page, Container actions)
     {
         _toolsSection = new VBoxContainer { Visible = false, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        _toolsSection.AddThemeConstantOverride("separation", 40);
+        _toolsSection.AddThemeConstantOverride("separation", LauncherTheme.SectionGap);
         page.AddChild(_toolsSection);
 
         _aboutSection = new VBoxContainer { Visible = false, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        _aboutSection.AddThemeConstantOverride("separation", 40);
+        _aboutSection.AddThemeConstantOverride("separation", LauncherTheme.SectionGap);
         page.AddChild(_aboutSection);
 
         _unlockAll = MakePrimaryAction(ToolsScreen.UnlockLabel, () => UnlockAllRequested?.Invoke());
@@ -202,7 +202,7 @@ public sealed partial class LauncherView
         var privacy = LauncherControls.Section("Privacy & network", out var privacyRows);
         var privacyPad = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         foreach (string side in new[] { "margin_left", "margin_top", "margin_right", "margin_bottom" })
-            privacyPad.AddThemeConstantOverride(side, 36);
+            privacyPad.AddThemeConstantOverride(side, LauncherTheme.CardPadding);
         privacyPad.AddChild(AboutText(AboutScreen.Privacy(LauncherTheme.DeviceNoun())));
         privacyRows.AddChild(privacyPad);
         _aboutSection.AddChild(privacy);
