@@ -48,8 +48,9 @@ public static class SteamNetworkPolicy
         // Alibaba Cloud OSS (Singapore and Hong Kong, transfer acceleration)
         "steamcloud-sgp.oss-accelerate.aliyuncs.com",
         "steamcloud-hkg.oss-accelerate.aliyuncs.com",
-        // Akamai
-        "steamusercontent-a.akamaihd.net"
+        // Akamai and Steam's own user-content CDN
+        "steamusercontent-a.akamaihd.net",
+        "cdn.steamusercontent.com"
     ];
 
     public static bool IsAllowedHost(string? host)
