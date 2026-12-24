@@ -95,7 +95,7 @@ Under a minute when the extracted stages are reused. `--check` only verifies the
 
 Each is an environment variable, passed to `scripts/simulator-run.sh` as `ENV=VALUE` (or to `xcrun devicectl device process launch --environment-variables` on a phone). They only change what the app does when set.
 
-- `STS2_AUTO_TAP=<label|label|...>`: the launcher presses those buttons, in order, as they appear. Each screen is logged as `Screen [step]: text | buttons`. A fresh install asks about Steam Cloud saves before Play: pass `Keep the saves on this iPhone` to leave them alone.
+- `STS2_AUTO_TAP=<label|label|...>`: the launcher presses those buttons, in order, as they appear. Each screen is logged as `Screen [step]: text | buttons`. A fresh install asks about Steam Cloud saves before Play: pass `Keep iPhone saves` to leave them alone.
 - `STS2_SCREEN=<name>`: opens one launcher screen with made-up content and nothing else, for a screenshot (the names are in `LauncherPreview.cs`; `account-signout` shows the sign-out confirmation).
 - `STS2_APPEARANCE=light|dark|system`: overrides launcher and UIKit setup overlay Appearance for that launch only without changing the saved preference (`LauncherAppearance.cs`).
 - `STS2_FREE_BYTES=<n>` stands in for the free space; `STS2_START_FAILURE=start|unsupported` and `STS2_PREPARE_FAILURE=1` stand in for those failures.

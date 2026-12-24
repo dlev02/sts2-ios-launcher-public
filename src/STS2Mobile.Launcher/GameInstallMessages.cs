@@ -10,6 +10,7 @@ public static class GameInstallMessages
     public const string StableLabel = "Stable version";
     public const string BetaLabel = "Beta version";
     public const string UntestedChecked = "This build has not been tested with this app, but its code was checked first: every change the game needs fits it, and it has everything the app's code uses.";
+    public const string BackedUpFirst = "Your saves are copied to a backup before anything is deleted.";
     public const string BetaToStable = "Saves made in the beta may not open in Stable.";
     private const double Gigabyte = 1_000_000_000;
 
@@ -57,7 +58,7 @@ public static class GameInstallMessages
         if (other != null) lines.Add(Short(other, otherName!, device));
         if (IsSwitch(installed, check.Build.Branch))
             lines.Add((installed!.Branch == GameInstaller.BetaBranch && check.Build.Branch == GameInstaller.NormalBranch ? BetaToStable + " " : "")
-                + "Your saves are copied to a backup before anything is deleted.");
+                + BackedUpFirst);
         if (!check.Tested) lines.Add(UntestedNote(check, device));
         if (LeftOutNote(check) is { } leftOut) lines.Add(leftOut);
         lines.Add($"Setting it up needs {Gb(check.RequiredBytes)} free for a while. {KeptOn(device)}");
@@ -139,7 +140,8 @@ public static class GameInstallMessages
 
     private static string CannotRun(GameVersionCheck check, string name) => $"Steam's {name} version ({Describe(check)}) cannot run with this app: {check.Reason}.";
 
-    private static string Short(GameVersionCheck check, string name, string device) => check.Problem switch
+    /// <summary>Why this version is not offered, in one line.</summary>
+    public static string Short(GameVersionCheck check, string name, string device) => check.Problem switch
     {
         GameVersionProblem.NotEnoughSpace => $"The {name} version needs {Gb(check.RequiredBytes)} free and this {device} has {Gb(check.AvailableBytes)}.",
         GameVersionProblem.CannotRun => CannotRun(check, name),

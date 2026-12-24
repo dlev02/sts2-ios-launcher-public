@@ -62,7 +62,8 @@ public sealed class GameInstallFlow
             // Only a real choice is asked. With one version to offer, the question is whether to download it.
             if (!normalUsable) return await ConfirmAndDownloadAsync(beta, installed, normal, "Stable", attempt);
             if (!betaUsable) return await ConfirmAndDownloadAsync(normal, installed, beta, "Beta", attempt);
-            bool chooseNormal = await AskAsync(GameInstallMessages.ChooseVersion, GameInstallMessages.StableLabel, GameInstallMessages.BetaLabel, attempt);
+            bool chooseNormal = await AskAsync(GameInstallMessages.ChooseVersion, GameInstallMessages.StableLabel, GameInstallMessages.BetaLabel, attempt,
+                ChooseHeading, VersionCard(normal, beta));
             return await ConfirmAndDownloadAsync(chooseNormal ? normal : beta, installed, null, null, attempt);
         }
         catch (Exception error) when (error is not OperationCanceledException || !attempt.IsCancellationRequested)
@@ -131,7 +132,8 @@ public sealed class GameInstallFlow
         // Before anything is deleted.
         if (check.Problem != GameVersionProblem.None) return GameInstallMessages.Problem(check, name, device);
         long download = GameInstaller.DownloadBytes(plan);
-        await AskAsync(GameInstallMessages.Confirm(check, download, _installer.HasGameFiles, installed, other, otherName, device), "Download", null, attempt);
+        await AskAsync(GameInstallMessages.Confirm(check, download, _installer.HasGameFiles, installed, other, otherName, device), DownloadLabel(branch), null, attempt,
+            card: ConfirmCard(check, download, _installer.HasGameFiles, installed, other, otherName, device));
         string? backup = null;
         if (GameInstallMessages.IsSwitch(installed, branch))
         {
@@ -217,8 +219,47 @@ public sealed class GameInstallFlow
         return null;
     }
 
-    private Task<bool> AskAsync(string question, string first, string? second, CancellationToken attempt, string? heading = null) =>
-        _view.AskAsync(question, first, second, canGoBack: second != null || first != "Back", heading, attempt);
+    internal const string ChooseHeading = "Choose a version";
+
+    internal static string DownloadLabel(string branch) => "Download " + GameInstallMessages.Name(branch);
+
+    /// <summary>What <see cref="GameInstallMessages.ChooseVersion"/> asks, with each version as a row to tap.</summary>
+    internal static ChoiceCard VersionCard(GameVersionCheck normal, GameVersionCheck beta)
+    {
+        static string? Version(GameVersionCheck check) => check.Profile is { } profile ? "v" + profile.Version : check.Build is { BuildId: > 0 } build ? $"Build {build.BuildId}" : null;
+        return new(Options: (new("The regular Steam release", Version(normal)), new("Changes being tested", Version(beta))),
+            Footer: "Saves do not always move between versions.");
+    }
+
+    /// <summary>What <see cref="GameInstallMessages.Confirm"/> says, with its figures as rows.</summary>
+    internal static ChoiceCard ConfirmCard(GameVersionCheck check, long downloadBytes, bool replacesGame, InstalledBuild? installed, GameVersionCheck? other,
+        string? otherName, string device)
+    {
+        string branch = check.Build!.Branch;
+        var rows = new List<(string, string)>
+        {
+            ("Version", LauncherView.DisplayBuild(GameInstallMessages.Name(branch) + ", " + GameInstallMessages.Describe(check))),
+            ("Download", GameInstallMessages.Gb(downloadBytes)),
+            ("Free space needed", GameInstallMessages.Gb(check.RequiredBytes)),
+        };
+        if (installed != null && replacesGame) rows.Add(("Replaces", LauncherView.DisplayBuild(GameInstallMessages.Describe(installed))));
+
+        var notes = new List<string>();
+        if (other != null) notes.Add(GameInstallMessages.Short(other, otherName!, device));
+        if (GameInstallMessages.IsSwitch(installed, branch))
+        {
+            if (installed!.Branch == GameInstaller.BetaBranch && branch == GameInstaller.NormalBranch) notes.Add(GameInstallMessages.BetaToStable);
+            notes.Add(GameInstallMessages.BackedUpFirst);
+        }
+        notes.Add(GameInstallMessages.KeptOn(device));
+        if (!check.Tested) notes.Add(GameInstallMessages.UntestedNote(check, device));
+        if (GameInstallMessages.LeftOutNote(check) is { } leftOut) notes.Add(leftOut);
+        return new(Lead: replacesGame ? $"The game on this {device} is deleted before the download starts." : null, Rows: rows,
+            Footer: string.Join("\n", notes), FirstIcon: LauncherIconKind.OfflineReady);
+    }
+
+    private Task<bool> AskAsync(string question, string first, string? second, CancellationToken attempt, string? heading = null, ChoiceCard? card = null) =>
+        _view.AskAsync(question, first, second, canGoBack: second != null || first != "Back", heading, attempt, card);
 
     private static string Failure(Exception error)
     {

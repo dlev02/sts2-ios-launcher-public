@@ -19,7 +19,7 @@ namespace STS2Mobile.FullGame;
 /// </summary>
 public partial class Launcher : Control
 {
-    private const string Reopen = "The game is ready.\nClose the app and open it again from the Home Screen, and the game starts.";
+    internal const string Reopen = "Setup is complete.\nClose the app, then open it again from the Home Screen. The game starts on its own.";
     private const string ReopenAfterFailure = "Close the app, then open it again.";
     private static string NoGame => EntryScreen.NoGameText(LauncherTheme.DeviceNoun());
     private static string Damaged => $"The game's pack on this {LauncherTheme.DeviceNoun()} could not be opened. Download the game again.";

@@ -63,7 +63,8 @@ public sealed class CloudSaveImportFlow
         string found = $"Steam Cloud saves are ready on this {device}: {pending.Profiles} profiles, {pending.FinishedRuns} finished runs"
             + (pending.LastChangedUtc is { } changed ? $", last played {changed:yyyy-MM-dd}." : ".")
             + "\n" + GetEffect(device);
-        if (await AskAsync(found, "Use my Steam Cloud saves", $"Keep the saves on this {device}", attempt))
+        if (await AskAsync(found, UseLabel, KeepLabel(device), attempt, PromptHeading,
+                card: SavesCard(pending.Profiles, pending.FinishedRuns, pending.Files, pending.LastChangedUtc is { } last ? $"{last:yyyy-MM-dd}" : null, device)))
         {
             string backup = await Task.Run(() => imports.Apply(pending, DateTime.UtcNow), attempt);
             GD.Print("Save import applied: ", pending.Files, " files; previous saves moved to ", Path.GetFileName(backup));
@@ -85,6 +86,21 @@ public sealed class CloudSaveImportFlow
     private const string Downloaded = "Saves downloaded";
     private const string NotDownloaded = "Saves not downloaded";
     private const string Unchanged = "Your local saves were not changed.";
+
+    internal const string PromptHeading = "Steam Cloud saves";
+    internal const string UseLabel = "Use Steam Cloud saves";
+    internal const string DownloadLabel = "Download Steam Cloud saves";
+
+    internal static string KeepLabel(string device) => $"Keep {device} saves";
+
+    /// <summary>What <see cref="Question"/> says, for when there is no comparison to show beside it.</summary>
+    internal static ChoiceCard SavesCard(int profiles, int finishedRuns, int files, string? lastPlayed, string device, string? lead = null) => new(
+        Lead: lead,
+        Title: lastPlayed == null ? "On Steam Cloud" : "Last played " + lastPlayed,
+        Icon: LauncherIconKind.Cloud,
+        Stats: [("Profiles", profiles.ToString()), ("Finished runs", finishedRuns.ToString()), ("Files", files.ToString())],
+        Footer: $"Replaces both Standard and Modded profiles on this {device}. Your current {device} saves are backed up first.",
+        FirstIcon: LauncherIconKind.CloudDownload);
 
     private static string GetEffect(string device) =>
         $"This replaces both Standard and Modded profiles on this {device}. Your current saves are backed up first.";
@@ -181,7 +197,9 @@ public sealed class CloudSaveImportFlow
             if (onRequest && comparison == null)
                 question = "Couldn't compare the saves on this device with Steam Cloud.\n" + question;
 
-            if (!await AskAsync(question, "Download my Steam Cloud saves", $"Keep the saves on this {device}", attempt, onRequest ? "Cloud saves" : null, comparison))
+            var card = SavesCard(profiles, finishedRuns, saves.Count, $"{saves.Max(file => file.Timestamp).ToLocalTime():yyyy-MM-dd HH:mm}", device,
+                lead: onRequest ? "Couldn't compare the saves on this device with Steam Cloud." : null);
+            if (!await AskAsync(question, toFetchCount == 0 ? UseLabel : DownloadLabel, KeepLabel(device), attempt, PromptHeading, comparison, card))
             {
                 await Task.Run(() => imports.RememberOffer(account, fingerprint), attempt);
                 GD.Print("Steam Cloud saves declined; local saves unchanged.");
@@ -275,8 +293,8 @@ public sealed class CloudSaveImportFlow
         mine.Sha1Hex.Equals(cloudFile.Sha1Hex, StringComparison.OrdinalIgnoreCase);
 
     private Task<bool> AskAsync(string question, string first, string? second, CancellationToken attempt, string? heading = null,
-        CloudSaveComparison? comparison = null) =>
+        CloudSaveComparison? comparison = null, ChoiceCard? card = null) =>
         comparison != null && second != null
             ? _view.AskCloudAsync(comparison, question, first, second, attempt)
-            : _view.AskAsync(question, first, second, heading: heading, cancel: attempt);
+            : _view.AskAsync(question, first, second, heading: heading, cancel: attempt, card: card);
 }

@@ -150,6 +150,28 @@ public static class LauncherControls
         return row;
     }
 
+    /// <summary>A row that only states a fact: its name on the left and the value on the right.</summary>
+    public static Control MakeValueRow(string label, string value)
+    {
+        var pad = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        pad.AddThemeConstantOverride("margin_left", LauncherTheme.CardPadding);
+        pad.AddThemeConstantOverride("margin_right", LauncherTheme.CardPadding);
+        pad.AddThemeConstantOverride("margin_top", 32);
+        pad.AddThemeConstantOverride("margin_bottom", 32);
+        var row = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        row.AddThemeConstantOverride("separation", IconGap);
+        row.AddChild(LauncherTheme.Text(label, LauncherTheme.Body, LauncherTheme.RowTitleSize, LauncherTheme.Ink));
+        var text = LauncherTheme.Text(value, LauncherTheme.Body, LauncherTheme.BodySize, LauncherTheme.InkSecondary);
+        text.HorizontalAlignment = HorizontalAlignment.Right;
+        text.VerticalAlignment = VerticalAlignment.Center;
+        text.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        text.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        text.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        row.AddChild(text);
+        pad.AddChild(row);
+        return pad;
+    }
+
     /// <summary>Builds an iOS Settings-style toggle switch row that auto-sizes to wrapped text.</summary>
     public static Control MakeToggleRow(
         string buttonName,
@@ -371,32 +393,65 @@ public static class LauncherControls
     }
 
     /// <summary>
-    /// Puts an icon and the button's own text over a dock button, centered together, which the engine's button cannot do. The button keeps
-    /// its <c>Text</c> for automated taps.
+    /// An icon and the button's own text over a dock button, centered together, which the engine's button cannot do. The button keeps its
+    /// <c>Text</c> for automated taps and VoiceOver, and goes back to drawing it when it has no icon.
     /// </summary>
-    /// <returns>Colors the icon and text again after a theme change.</returns>
-    public static Action AddLeadingIcon(Button button, LauncherIconKind icon, Func<Color> color)
+    public sealed class LeadingIcon
     {
-        SetFontColor(button, Colors.Transparent);
-        var row = new HBoxContainer
+        private readonly Button _button;
+        private readonly Func<Color> _color;
+        private readonly HBoxContainer _row;
+        private readonly Label _label;
+        private Control? _glyph;
+
+        public LeadingIcon(Button button, LauncherIconKind? icon, Func<Color> color)
         {
-            AnchorRight = 1,
-            AnchorBottom = 1,
-            Alignment = BoxContainer.AlignmentMode.Center,
-            MouseFilter = Control.MouseFilterEnum.Ignore,
-        };
-        row.AddThemeConstantOverride("separation", 18);
-        Control glyph = LauncherIcons.Make(icon, 54, color);
-        row.AddChild(glyph);
-        var label = LauncherTheme.Text(button.Text, LauncherTheme.BodyStrong, LauncherTheme.ButtonSize, color());
-        label.VerticalAlignment = VerticalAlignment.Center;
-        row.AddChild(label);
-        button.AddChild(row);
-        return () =>
+            _button = button;
+            _color = color;
+            _row = new HBoxContainer
+            {
+                AnchorRight = 1,
+                AnchorBottom = 1,
+                Alignment = BoxContainer.AlignmentMode.Center,
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+            };
+            _row.AddThemeConstantOverride("separation", 18);
+            _label = LauncherTheme.Text("", LauncherTheme.BodyStrong, LauncherTheme.ButtonSize, color());
+            _label.VerticalAlignment = VerticalAlignment.Center;
+            _row.AddChild(_label);
+            button.AddChild(_row);
+            Show(button.Text, icon);
+        }
+
+        /// <summary>Changes the button's text and icon; null for text alone.</summary>
+        public void Show(string text, LauncherIconKind? icon)
         {
-            glyph.QueueRedraw();
-            label.AddThemeColorOverride("font_color", color());
-        };
+            _button.Text = text;
+            _label.Text = text;
+            if (_glyph != null)
+            {
+                _row.RemoveChild(_glyph);
+                _glyph.QueueFree();
+                _glyph = null;
+            }
+            _row.Visible = icon != null;
+            if (icon is not { } kind)
+            {
+                foreach (string state in FontColorStates) _button.RemoveThemeColorOverride(state);
+                return;
+            }
+            SetFontColor(_button, Colors.Transparent);
+            _glyph = LauncherIcons.Make(kind, 54, _color);
+            _row.AddChild(_glyph);
+            _row.MoveChild(_glyph, 0);
+            ApplyTheme();
+        }
+
+        public void ApplyTheme()
+        {
+            _glyph?.QueueRedraw();
+            _label.AddThemeColorOverride("font_color", _color());
+        }
     }
 
     /// <summary>A callout card with a tinted icon, a bold title and wrapped body text.</summary>
@@ -500,6 +555,25 @@ public static class LauncherControls
         pad.AddChild(row);
         container.AddChild(pad);
         return container;
+    }
+
+    /// <summary>A >= 44 pt navigation bar button that is only an accent icon, its glyph in line with the page's right edge.</summary>
+    public static Button MakeNavIconButton(string autoTapLabel, LauncherIconKind icon, Action pressed, out Control glyph)
+    {
+        Button button = MakeHitArea(autoTapLabel, () =>
+        {
+            DeviceHaptics.LightTap();
+            pressed();
+        });
+        button.CustomMinimumSize = new Vector2(LauncherTheme.MinTouchTarget, LauncherTheme.MinTouchTarget);
+        button.SizeFlagsHorizontal = Control.SizeFlags.ShrinkEnd;
+        button.AddThemeStyleboxOverride("pressed", new StyleBoxEmpty());
+        button.AddThemeStyleboxOverride("hover_pressed", new StyleBoxEmpty());
+        var row = new HBoxContainer { AnchorRight = 1, AnchorBottom = 1, Alignment = BoxContainer.AlignmentMode.End, MouseFilter = Control.MouseFilterEnum.Ignore };
+        glyph = LauncherIcons.Make(icon, 64, () => LauncherTheme.Accent);
+        row.AddChild(glyph);
+        button.AddChild(row);
+        return button;
     }
 
     /// <summary>A >= 44 pt button that is only an icon.</summary>

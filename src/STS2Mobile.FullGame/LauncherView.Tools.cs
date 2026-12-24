@@ -43,7 +43,6 @@ public sealed partial class LauncherView
         {
             button.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             actions.AddChild(button);
-            actions.MoveChild(button, _deleteGame.GetIndex());
         }
         return [_toolsSection, _aboutSection, _unlockAll, _cancelUnlockAll];
     }

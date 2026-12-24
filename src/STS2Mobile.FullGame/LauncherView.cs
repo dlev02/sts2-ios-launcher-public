@@ -16,11 +16,14 @@ namespace STS2Mobile.FullGame;
 /// </summary>
 public sealed partial class LauncherView
 {
-    private const int QrPixels = 540;
+    private const int QrSize = 640;
+    private const int WideQrSize = 860;
     private const int FormPadding = 32;
     private const int DockGap = 24;
-    private const string AppName = "STS2 Mobile";
-    private const string CloseLabel = "Close the app";
+    private const string CloseLabel = "Close app";
+    private const float LogoHeight = 176;
+    // The name under the app's icon, which whoever signs the app can change.
+    private static readonly string AppName = NativeUi.AppDisplayName() ?? "STS2 Mobile";
 
     private readonly Control _root;
     private readonly ColorRect _backdrop;
@@ -33,6 +36,7 @@ public sealed partial class LauncherView
     private readonly Control _backChevron;
     private readonly Label _navTitle;
     private readonly Button _navRight;
+    private readonly Control _navRightIcon;
     private readonly ColorRect _navDivider;
     private readonly ColorRect _dockDivider;
     private readonly ScrollContainer _pageScroll;
@@ -77,14 +81,16 @@ public sealed partial class LauncherView
     private readonly Button _signInAgain;
     private readonly Button _download;
     private readonly Button _chooseVersion;
-    private readonly Button _deleteGame;
 
-    private readonly Action[] _dockIconThemes;
+    private readonly LauncherControls.LeadingIcon _choiceFirstLabel;
+    private readonly LauncherControls.LeadingIcon _downloadLabel;
+    private readonly LauncherControls.LeadingIcon[] _dockIcons;
     private readonly List<Button> _dynamicButtons = [];
     private readonly Control[] _switchable;
     private readonly EdgeSwipeDetector _edgeSwipe = new();
     private LauncherChoiceTone _choiceFirstTone = LauncherChoiceTone.Primary;
     private bool _hasLargeTitle;
+    private bool _wide;
     private string _compactNavTitle = AppName;
     private string _restingNavTitle = AppName;
     private float _leftSafeInset;
@@ -157,12 +163,7 @@ public sealed partial class LauncherView
         navBar.AddChild(_navTitle);
 
         var rightSlot = new HBoxContainer { CustomMinimumSize = new Vector2(220, LauncherTheme.MinTouchTarget), Alignment = BoxContainer.AlignmentMode.End };
-        _navRight = LauncherTheme.MakeButton("About", LauncherTheme.AccentQuietButton, () =>
-        {
-            DeviceHaptics.LightTap();
-            AboutRequested?.Invoke();
-        });
-        _navRight.CustomMinimumSize = new Vector2(160, LauncherTheme.MinTouchTarget);
+        _navRight = LauncherControls.MakeNavIconButton("About", LauncherIconKind.About, () => AboutRequested?.Invoke(), out _navRightIcon);
         _navRight.Visible = false;
         rightSlot.AddChild(_navRight);
         navBar.AddChild(rightSlot);
@@ -191,7 +192,7 @@ public sealed partial class LauncherView
         pageArea.AddChild(_scrollIndicator);
         shell.AddChild(pageArea);
 
-        _pagePad = new MarginContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Pass };
+        _pagePad = new MarginContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Pass };
         _pagePad.AddThemeConstantOverride("margin_top", 16);
         _pageScroll.AddChild(_pagePad);
 
@@ -292,15 +293,14 @@ public sealed partial class LauncherView
 
         _qr = new TextureRect
         {
-            CustomMinimumSize = new Vector2(QrPixels, QrPixels),
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
             StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
             TextureFilter = CanvasItem.TextureFilterEnum.Nearest,
             MouseFilter = Control.MouseFilterEnum.Ignore,
         };
-        // Scanners need the light margin around the code to find it.
+        // Scanners need the light margin around the code to find it, which the image brings.
         _qrFrame = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter, Visible = false, MouseFilter = Control.MouseFilterEnum.Pass };
-        _qrFrame.AddThemeStyleboxOverride("panel", LauncherTheme.Box(Colors.White, Colors.Transparent, 0, 28, 36, 36));
+        _qrFrame.AddThemeStyleboxOverride("panel", LauncherTheme.Box(Colors.White, Colors.Transparent, 0, LauncherTheme.CardRadius, 20, 20));
         _qrFrame.AddChild(_qr);
 
         _rows = new VBoxContainer { Visible = false, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
@@ -326,14 +326,9 @@ public sealed partial class LauncherView
         _play = MakePrimaryAction("Play", () => PlayRequested?.Invoke());
         _playOnline = MakeSecondaryAction("Play Online", () => PlayOnlineRequested?.Invoke());
         _playOnline.ThemeTypeVariation = LauncherTheme.TintedButton;
-        _dockIconThemes =
-        [
-            LauncherControls.AddLeadingIcon(_play, LauncherIconKind.Play, () => LauncherTheme.OnAccent),
-            LauncherControls.AddLeadingIcon(_playOnline, LauncherIconKind.Multiplayer, () => LauncherTheme.Accent),
-        ];
         _download = MakePrimaryAction("", () => DownloadRequested?.Invoke(true));
-        _useAccount = MakePrimaryAction("Sign in with a Steam account", () => ShowCredentials());
-        _useQr = MakeSecondaryAction("Scan a QR code with Steam on another device", () => QrSignInRequested?.Invoke());
+        _useAccount = MakePrimaryAction("Sign in with Steam", () => ShowCredentials());
+        _useQr = MakeSecondaryAction("Scan QR code", () => QrSignInRequested?.Invoke());
         _choiceFirst = LauncherTheme.MakeButton("", LauncherTheme.PrimaryButton, () =>
         {
             if (_choiceFirstTone == LauncherChoiceTone.Primary) DeviceHaptics.PrimaryTap();
@@ -343,9 +338,18 @@ public sealed partial class LauncherView
         _choiceSecond = MakeSecondaryAction("", () => ChoiceMade?.Invoke(false));
         _chooseVersion = MakeSecondaryAction("Choose a version", () => DownloadRequested?.Invoke(false));
         _signInAgain = MakeSecondaryAction("Sign in again", () => SignInAgainRequested?.Invoke());
-        _deleteGame = MakeDangerAction("Delete the game", () => DeleteRequested?.Invoke());
+        _choiceFirstLabel = new(_choiceFirst, null, () => LauncherTheme.OnAccent);
+        _downloadLabel = new(_download, null, () => LauncherTheme.OnAccent);
+        _dockIcons =
+        [
+            new(_play, LauncherIconKind.Play, () => LauncherTheme.OnAccent),
+            new(_playOnline, LauncherIconKind.Multiplayer, () => LauncherTheme.Accent),
+            new(_useAccount, LauncherIconKind.Account, () => LauncherTheme.OnAccent),
+            new(_useQr, LauncherIconKind.QrCode, () => LauncherTheme.Ink),
+            _choiceFirstLabel, _downloadLabel,
+        ];
 
-        foreach (Button button in new[] { _play, _playOnline, _download, _useAccount, _useQr, _choiceFirst, _choiceSecond, _chooseVersion, _signInAgain, _deleteGame })
+        foreach (Button button in new[] { _play, _playOnline, _download, _useAccount, _useQr, _choiceFirst, _choiceSecond, _chooseVersion, _signInAgain })
         {
             button.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             _dock.AddChild(button);
@@ -354,6 +358,7 @@ public sealed partial class LauncherView
         foreach (Control control in new Control[] { _heading, _notice, _homeHero, _climb.Control, _progressCard, _status, _formCard, _qrFrame, _rows, _accountSection })
             _page.AddChild(control);
 
+        Control[] choice = CreateChoiceControls(_page);
         Control[] version = CreateVersionControls(_page, _dock);
         Control[] mods = CreateModControls(_page, _dock);
         Control[] workshop = CreateWorkshopControls(_page, _dock);
@@ -366,8 +371,8 @@ public sealed partial class LauncherView
         [
             _back, _navRight, _heading, _homeHero, _progressCard, _formCard, _accountField.Root, _passwordField.Root, _guardCodeField.Root, _formSubmit,
             _qrFrame, _rows, _accountSection, _play, _playOnline, _download, _useAccount, _useQr, _choiceFirst, _choiceSecond,
-            _chooseVersion, _signInAgain, _deleteGame,
-            .. version, .. mods, .. workshop, .. settings, .. tools, .. cloud, .. backups,
+            _chooseVersion, _signInAgain,
+            .. choice, .. version, .. mods, .. workshop, .. settings, .. tools, .. cloud, .. backups,
         ];
 
         // The bars read each other, so they listen once all are here.
@@ -393,7 +398,7 @@ public sealed partial class LauncherView
                 visible.AddRange([_useAccount, _useQr, _navRight]);
                 break;
             case EntryKind.GetGame:
-                _download.Text = screen.PrimaryAction;
+                _downloadLabel.Show(screen.PrimaryAction, LauncherIconKind.OfflineReady);
                 visible.AddRange([_download, _navRight]);
                 break;
             default:
@@ -439,7 +444,8 @@ public sealed partial class LauncherView
         _workshopField.ApplyTheme();
         _cloudTable.AddThemeStyleboxOverride("panel", LauncherTheme.CardBox());
         _cloudSame.AddThemeColorOverride("font_color", LauncherTheme.InkSecondary);
-        foreach (Action apply in _dockIconThemes) apply();
+        _navRightIcon.QueueRedraw();
+        foreach (var icon in _dockIcons) icon.ApplyTheme();
         _climb.ApplyTheme();
         ApplyNoticeStyle(_currentNotice);
         if (!rebuildCurrentScreen || _lastDynamicRebuild is not { } rebuild) return;
@@ -551,7 +557,7 @@ public sealed partial class LauncherView
 
     public void ShowReopen(string status)
     {
-        const string heading = "Open the app again";
+        string heading = StepHeading() ?? "Reopen the app";
         _dynamicButtons.Clear();
         SetNotice(null);
         Show(heading, status, form: false, navTitle: heading);
@@ -591,49 +597,11 @@ public sealed partial class LauncherView
     {
         _dynamicButtons.Clear();
         _qr.Texture = ImageTexture.CreateFromImage(code);
+        // Every square of the code covers the same whole number of pixels, so its edges stay sharp.
+        float side = _wide ? WideQrSize : QrSize, pixels = LauncherIcons.PixelsPerUnit;
+        side = MathF.Max(1, MathF.Floor(side * pixels / code.GetWidth())) * code.GetWidth() / pixels;
+        _qr.CustomMinimumSize = new Vector2(side, side);
         Show("Scan with Steam", status, form: false, navTitle: "QR sign-in", visible: [_qrFrame, _back]);
-    }
-
-    /// <summary>Shows a question and waits for the player's answer: true for the first button, false for the second.</summary>
-    public Task<bool> AskAsync(string question, string first, string? second = null, bool canGoBack = false, string? heading = null,
-        CancellationToken cancel = default) =>
-        AwaitChoiceAsync(() => ShowChoice(question, first, second, canGoBack, heading), cancel);
-
-    /// <summary>Shows a cloud save question beside the two saves and waits for the player's answer.</summary>
-    public Task<bool> AskCloudAsync(CloudSaveComparison comparison, string question, string first, string second, CancellationToken cancel,
-        SaveSetKind? sendFrom = null) =>
-        AwaitChoiceAsync(() => ShowCloudChoice(comparison, question, first, second, sendFrom), cancel);
-
-    private async Task<bool> AwaitChoiceAsync(Action show, CancellationToken cancel)
-    {
-        var answer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        void Answered(bool choice) => answer.TrySetResult(choice);
-        ChoiceMade += Answered;
-        try
-        {
-            show();
-            return await answer.Task.WaitAsync(cancel);
-        }
-        finally { ChoiceMade -= Answered; }
-    }
-
-    public void ShowChoice(string question, string first, string? second = null, bool canGoBack = false, string? heading = null)
-    {
-        _dynamicButtons.Clear();
-        _choiceFirst.Text = first;
-        _choiceFirstTone = LauncherChoiceStyle.Classify(first);
-        _choiceFirst.ThemeTypeVariation = _choiceFirstTone switch
-        {
-            LauncherChoiceTone.Destructive => LauncherTheme.DestructiveFillButton,
-            LauncherChoiceTone.Caution => LauncherTheme.CautionButton,
-            _ => LauncherTheme.PrimaryButton,
-        };
-        _choiceSecond.Text = second ?? "";
-        var visible = new List<Control> { _choiceFirst };
-        if (second != null) visible.Add(_choiceSecond);
-        if (canGoBack) visible.Add(_back);
-        string? title = heading ?? StepHeading();
-        Show(title, question, form: false, navTitle: title ?? AppName, visible: visible.ToArray());
     }
 
     public void ShowFatal(string status)
@@ -731,6 +699,10 @@ public sealed partial class LauncherView
         _restingNavTitle = home || _back.Visible ? "" : AppName;
         _status.Visible = status.Length > 0;
         if (!_qrFrame.Visible) _qr.Texture = null;
+        // The code is all there is on its screen, so it sits in the middle with its words over it.
+        var centred = _qrFrame.Visible ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+        _heading.HorizontalAlignment = _status.HorizontalAlignment = centred;
+        _page.Alignment = _qrFrame.Visible ? BoxContainer.AlignmentMode.Center : BoxContainer.AlignmentMode.Begin;
 
         // A form keeps its submit button in _formCard, so the dock stays hidden there.
         bool anyDock = false;
@@ -800,9 +772,26 @@ public sealed partial class LauncherView
     private void BuildHomeHero(EntryScreen screen)
     {
         ClearChildren(_homeHero);
-        var title = LauncherTheme.Text(screen.Heading, LauncherTheme.Heading, LauncherTheme.LargeTitleSize, LauncherTheme.Ink);
-        title.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        _homeHero.AddChild(title);
+        if (Logo.Value is { } logo)
+        {
+            _homeHero.AddChild(new TextureRect
+            {
+                Texture = logo,
+                CustomMinimumSize = new Vector2(LogoHeight * logo.GetWidth() / logo.GetHeight(), LogoHeight),
+                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+                TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmaps,
+                SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin,
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+                AccessibilityName = screen.Heading,
+            });
+        }
+        else
+        {
+            var title = LauncherTheme.Text(screen.Heading, LauncherTheme.Heading, LauncherTheme.LargeTitleSize, LauncherTheme.Ink);
+            title.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            _homeHero.AddChild(title);
+        }
 
         var line = new HFlowContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         line.AddThemeConstantOverride("h_separation", 28);
@@ -828,6 +817,19 @@ public sealed partial class LauncherView
         AddPill(EntryScreen.ModsRow, value => ModsPending(value) ? "Mods pending" : null);
         AddPill(EntryScreen.ToolsRow, value => value.Length > 0 ? value : null);
     }
+
+    /// <summary>
+    /// A logo whoever signs the app put in it as <c>Branding/logo.png</c>, or null. This project has none, and the name is set in type instead.
+    /// </summary>
+    private static readonly Lazy<ImageTexture?> Logo = new(() =>
+    {
+        string? path = NativeUi.BundleResourcePath("Branding/logo.png");
+        // For looking at the screen on a computer.
+        if (path == null && !OperatingSystem.IsIOS() && OS.GetEnvironment("STS2_BRANDING_LOGO") is { Length: > 0 } local) path = local;
+        if (path == null || Image.LoadFromFile(path) is not { } image || image.IsEmpty()) return null;
+        image.GenerateMipmaps();
+        return ImageTexture.CreateFromImage(image);
+    });
 
     private const string UpdateAvailable = "Update available";
 
@@ -883,7 +885,7 @@ public sealed partial class LauncherView
         SetupStep.Download => "Get the game",
         SetupStep.Prepare => "Preparing the game",
         SetupStep.Effects => "Preparing effects",
-        SetupStep.Reopen => "Open the app again",
+        SetupStep.Reopen => "Reopen to play",
         SetupStep.Play => "Starting the game",
         _ => null,
     };
@@ -965,7 +967,7 @@ public sealed partial class LauncherView
     /// <summary>Two dock buttons to a row on a wide page, and a lone one at half its width in the middle; one full-width button to a row otherwise.</summary>
     private void LayOutDock(float content)
     {
-        bool wide = content >= LauncherTheme.WideContentWidth;
+        bool wide = _wide = content >= LauncherTheme.WideContentWidth;
         // Over half the page, so a second button never fits beside one that stretches.
         float width = MathF.Floor(wide ? (content - DockGap) / 2 - 1 : content * 0.6f);
         foreach (Node child in _dock.GetChildren())

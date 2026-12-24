@@ -40,6 +40,11 @@ public enum LauncherIconKind
     Clear,
     Eye,
     EyeOff,
+    QrCode,
+    /// <summary>The nodes of <see cref="ClimbRail"/>, one per step state.</summary>
+    StepDone,
+    StepCurrent,
+    StepWaiting,
 }
 
 /// <summary>
@@ -159,6 +164,10 @@ public static class LauncherIcons
         LauncherIconKind.Clear => ("xmark", 1.04f, Semibold),
         LauncherIconKind.Eye => ("eye", 1.55f, Medium),
         LauncherIconKind.EyeOff => ("eye.slash", 1.55f, Medium),
+        LauncherIconKind.QrCode => ("qrcode", 1.12f, Medium),
+        LauncherIconKind.StepDone => ("checkmark.circle.fill", 1.18f, Medium),
+        LauncherIconKind.StepCurrent => ("circle.inset.filled", 1.18f, Medium),
+        LauncherIconKind.StepWaiting => ("circle", 1.18f, Medium),
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
     };
 
@@ -368,6 +377,32 @@ public static class LauncherIcons
                 DrawEyeOutline(c, w, h, color, stroke * 0.82f);
                 c.DrawCircle(center, m * 0.10f, color);
                 c.DrawLine(new(w * 0.20f, h * 0.80f), new(w * 0.80f, h * 0.20f), color, stroke * 0.95f, true);
+                break;
+
+            case LauncherIconKind.QrCode:
+                // Three finder squares and the code's last quarter
+                float finder = m * 0.27f, dot = m * 0.11f;
+                foreach (Vector2 at in new Vector2[] { new(0.15f, 0.15f), new(0.58f, 0.15f), new(0.15f, 0.58f) })
+                {
+                    c.DrawRect(new Rect2(at * m, new Vector2(finder, finder)), color, false, stroke * 0.85f, true);
+                    c.DrawRect(new Rect2(at * m + new Vector2(finder - dot, finder - dot) / 2, new Vector2(dot, dot)), color, true, -1, true);
+                }
+                foreach (Vector2 at in new Vector2[] { new(0.56f, 0.56f), new(0.77f, 0.56f), new(0.665f, 0.665f), new(0.56f, 0.77f), new(0.77f, 0.77f) })
+                    c.DrawRect(new Rect2(at * m, new Vector2(dot, dot)), color, true, -1, true);
+                break;
+
+            case LauncherIconKind.StepDone:
+                c.DrawCircle(center, m * 0.46f, color, antialiased: true);
+                c.DrawPolyline([new(w * 0.29f, h * 0.52f), new(w * 0.44f, h * 0.67f), new(w * 0.71f, h * 0.36f)], LauncherTheme.OnAccent, m * 0.09f, true);
+                break;
+
+            case LauncherIconKind.StepCurrent:
+                c.DrawCircle(center, m * 0.42f, color, false, m * 0.08f, true);
+                c.DrawCircle(center, m * 0.27f, color, antialiased: true);
+                break;
+
+            case LauncherIconKind.StepWaiting:
+                c.DrawCircle(center, m * 0.42f, color, false, m * 0.08f, true);
                 break;
         }
     }

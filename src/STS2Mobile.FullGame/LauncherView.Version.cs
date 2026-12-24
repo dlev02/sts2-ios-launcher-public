@@ -7,15 +7,13 @@ using STS2Mobile.Launcher;
 namespace STS2Mobile.FullGame;
 
 /// <summary>
-/// Game version screen: the installed build against Steam's Stable and Beta branches, with Update or Switch in the dock
-/// and Delete as a destructive action.
+/// Game version screen: the installed build, Steam's Stable and Beta branches as rows that switch between them, and Delete.
+/// Update, or asking Steam again, is the button at the bottom when there is something to do.
 /// </summary>
 public sealed partial class LauncherView
 {
     private VBoxContainer _versionFacts = null!;
     private Button _versionUpdate = null!;
-    private Button _switchToStable = null!;
-    private Button _switchToBeta = null!;
     private Button _askSteamAgain = null!;
 
     public event Action<VersionAction>? VersionActionRequested;
@@ -27,40 +25,26 @@ public sealed partial class LauncherView
         page.AddChild(_versionFacts);
 
         _versionUpdate = VersionButton(VersionScreen.UpdateLabel, VersionAction.Update);
-        _switchToStable = VersionButton(VersionScreen.SwitchToStableLabel, VersionAction.SwitchToStable);
-        _switchToBeta = VersionButton(VersionScreen.SwitchToBetaLabel, VersionAction.SwitchToBeta);
         _askSteamAgain = VersionButton(VersionScreen.CheckAgainLabel, VersionAction.CheckAgain);
-        foreach (Button button in new[] { _versionUpdate, _switchToStable, _switchToBeta, _askSteamAgain })
+        new LauncherControls.LeadingIcon(_versionUpdate, LauncherIconKind.OfflineReady, () => LauncherTheme.OnAccent);
+        foreach (Button button in new[] { _versionUpdate, _askSteamAgain })
         {
             button.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             actions.AddChild(button);
-            actions.MoveChild(button, _deleteGame.GetIndex());
         }
-        return [_versionFacts, _versionUpdate, _switchToStable, _switchToBeta, _askSteamAgain];
+        return [_versionFacts, _versionUpdate, _askSteamAgain];
     }
 
     private Button VersionButton(string label, VersionAction action) =>
-        MakeSecondaryAction(label, () => VersionActionRequested?.Invoke(action));
+        MakePrimaryAction(label, () => VersionActionRequested?.Invoke(action));
 
     public void ShowVersion(VersionScreen screen)
     {
         _dynamicButtons.Clear();
         FillVersionFacts(screen);
         var visible = new List<Control> { _versionFacts };
-        foreach (var choice in screen.Buttons)
-        {
-            Button button = choice.Action switch
-            {
-                VersionAction.Update => _versionUpdate,
-                VersionAction.SwitchToStable => _switchToStable,
-                VersionAction.SwitchToBeta => _switchToBeta,
-                VersionAction.CheckAgain => _askSteamAgain,
-                _ => _deleteGame,
-            };
-            button.Text = choice.Label;
-            button.ThemeTypeVariation = choice.Danger ? LauncherTheme.DangerButton : choice.Primary ? LauncherTheme.PrimaryButton : "Button";
-            visible.Add(button);
-        }
+        if (Offers(screen, VersionAction.Update)) visible.Add(_versionUpdate);
+        if (Offers(screen, VersionAction.CheckAgain)) visible.Add(_askSteamAgain);
         visible.Add(_back);
         if (!_refreshingTheme)
             GD.Print("Version screen: ", string.Join("; ", screen.Facts.Select(fact => fact.Label + " = " + fact.Value)), screen.UpdateAvailable ? "; update available" : "");
@@ -68,69 +52,76 @@ public sealed partial class LauncherView
         _lastDynamicRebuild = () => ShowVersion(screen);
     }
 
+    private static bool Offers(VersionScreen screen, VersionAction action) => screen.Buttons.Any(button => button.Action == action);
+
     private void FillVersionFacts(VersionScreen screen)
     {
         ClearChildren(_versionFacts);
+        // The first line is how the game stands against Steam, and the rest is about the installed build.
+        string[] lines = screen.Status.Split('\n', 2);
+        string status = lines[0], device = LauncherTheme.DeviceNoun();
+        bool offline = Offers(screen, VersionAction.CheckAgain);
 
-        var statusBox = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        statusBox.AddThemeConstantOverride("separation", 16);
-        string statusText = screen.Status;
+        // A card at the top only for what needs the player; otherwise it is a line under the versions.
         if (screen.UpdateAvailable)
         {
-            statusBox.AddChild(LauncherControls.Pill(UpdateAvailable, LauncherTheme.AccentFill, LauncherTheme.Accent));
-            if (statusText.StartsWith(UpdateAvailable + ": ", StringComparison.Ordinal))
-                statusText = statusText[(UpdateAvailable.Length + 2)..];
+            string text = status.StartsWith(UpdateAvailable + ": ", StringComparison.Ordinal) ? status[(UpdateAvailable.Length + 2)..] : status;
+            _versionFacts.AddChild(LauncherControls.MakeCalloutCard(UpdateAvailable, text, LauncherIconKind.OfflineReady, LauncherTheme.Accent));
         }
-        var msg = LauncherTheme.Text(statusText, LauncherTheme.Body, LauncherTheme.BodySize, LauncherTheme.Ink);
-        msg.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        msg.AddThemeConstantOverride("line_spacing", 8);
-        statusBox.AddChild(msg);
-        _versionFacts.AddChild(LauncherControls.Card(statusBox));
-
-        var installed = screen.Facts.Where(f => !f.Label.StartsWith("Steam's", StringComparison.Ordinal)).ToList();
-        var onSteam = screen.Facts.Where(f => f.Label.StartsWith("Steam's", StringComparison.Ordinal)).ToList();
-
-        if (installed.Count > 0) AddFactGroup($"Installed on this {LauncherTheme.DeviceNoun()}", installed);
-        if (onSteam.Count > 0) AddFactGroup("Available on Steam", onSteam);
-    }
-
-    private void AddFactGroup(string title, List<VersionFact> facts)
-    {
-        var section = LauncherControls.Section(title, out var rows);
-        for (int i = 0; i < facts.Count; i++)
+        else if (offline)
         {
-            if (i > 0) rows.AddChild(LauncherControls.InsetDivider());
-            var fact = facts[i];
-            var pad = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-            pad.AddThemeConstantOverride("margin_left", LauncherTheme.CardPadding);
-            pad.AddThemeConstantOverride("margin_right", LauncherTheme.CardPadding);
-            pad.AddThemeConstantOverride("margin_top", 24);
-            pad.AddThemeConstantOverride("margin_bottom", 24);
-
-            var col = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-            col.AddThemeConstantOverride("separation", 8);
-            var top = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-            top.AddThemeConstantOverride("separation", 12);
-            var lbl = LauncherTheme.Text(DisplayFactLabel(fact.Label), LauncherTheme.Body, LauncherTheme.SmallSize, LauncherTheme.InkSecondary);
-            lbl.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-            top.AddChild(lbl);
-            string displayValue = fact.Value;
-            if (displayValue.Contains("tested", StringComparison.OrdinalIgnoreCase))
-            {
-                bool untested = displayValue.Contains("untested", StringComparison.OrdinalIgnoreCase);
-                top.AddChild(LauncherControls.Pill(untested ? "Untested" : "Tested",
-                    LauncherTheme.SurfaceElevated, LauncherTheme.InkSecondary));
-                displayValue = StripTestedTag(displayValue);
-            }
-            col.AddChild(top);
-            var val = LauncherTheme.Text(displayValue, LauncherTheme.Body, LauncherTheme.BodySize, LauncherTheme.Ink);
-            val.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-            col.AddChild(val);
-            pad.AddChild(col);
-            rows.AddChild(pad);
+            _versionFacts.AddChild(LauncherControls.MakeCalloutCard("No answer from Steam", status, LauncherIconKind.Warning, LauncherTheme.InkSecondary));
         }
-        _versionFacts.AddChild(section);
+
+        var installed = LauncherControls.Section($"Installed on this {device}", out var facts, lines.Length > 1 ? lines[1] : null);
+        foreach (var fact in screen.Facts.Where(fact => !IsOnSteam(fact)))
+        {
+            if (facts.GetChildCount() > 0) facts.AddChild(LauncherControls.InsetDivider());
+            facts.AddChild(LauncherControls.MakeValueRow(DisplayFactLabel(fact.Label), DisplayBuild(fact.Value)));
+        }
+        _versionFacts.AddChild(installed);
+
+        var branches = screen.Facts.Where(IsOnSteam).ToList();
+        if (branches.Count > 0)
+        {
+            var onSteam = LauncherControls.Section("Versions on Steam", out var rows, screen.UpdateAvailable ? null : status);
+            string installedName = screen.Facts.FirstOrDefault(fact => !IsOnSteam(fact))?.Value ?? "";
+            foreach (var fact in branches)
+            {
+                if (rows.GetChildCount() > 0) rows.AddChild(LauncherControls.InsetDivider());
+                string branch = DisplayFactLabel(fact.Label);
+                bool isStable = branch == "Stable";
+                rows.AddChild(BranchRow(branch, DisplayBuild(fact.Value),
+                    isHere: installedName.Split(", ").Contains(branch),
+                    screen.Buttons.FirstOrDefault(button => button.Action == (isStable ? VersionAction.SwitchToStable : VersionAction.SwitchToBeta))));
+            }
+            _versionFacts.AddChild(onSteam);
+        }
+
+        if (screen.Buttons.FirstOrDefault(button => button.Action == VersionAction.Delete) is { } delete)
+        {
+            var section = LauncherControls.Section(null, out var rows);
+            rows.AddChild(LauncherControls.MakeGroupedRow(delete.Label, delete.Label, null, null, null, LauncherIconKind.Trash, null,
+                disclosure: false, destructive: true, () => DeleteRequested?.Invoke(), out var button));
+            _dynamicButtons.Add(button);
+            _versionFacts.AddChild(section);
+        }
     }
+
+    /// <summary>A branch as a row: a tick on the installed one, and a tap on the other to switch. A branch Steam does not offer does nothing.</summary>
+    private Control BranchRow(string branch, string build, bool isHere, VersionButton? switchTo)
+    {
+        Control row = LauncherControls.MakeGroupedRow(switchTo?.Label ?? branch, branch, build,
+            isHere ? "Installed" : switchTo != null ? "Switch" : null, isHere ? LauncherTheme.InkSecondary : LauncherTheme.Accent,
+            null, null, disclosure: false, destructive: false,
+            () => { if (switchTo != null) VersionActionRequested?.Invoke(switchTo.Action); }, out var button,
+            valueIcon: isHere ? LauncherIconKind.Check : null);
+        button.Disabled = switchTo == null;
+        if (switchTo != null) _dynamicButtons.Add(button);
+        return row;
+    }
+
+    private static bool IsOnSteam(VersionFact fact) => fact.Label.StartsWith("Steam's", StringComparison.Ordinal);
 
     private static string DisplayFactLabel(string label) => label switch
     {
@@ -141,8 +132,9 @@ public sealed partial class LauncherView
         _ => label,
     };
 
-    private static string StripTestedTag(string value) => value
-        .Replace(", untested", "", StringComparison.OrdinalIgnoreCase)
-        .Replace(", tested", "", StringComparison.OrdinalIgnoreCase)
-        .Trim();
+    /// <summary>"build 27301894, v0.115.0, tested, the one on this iPad" as "v0.115.0 · Tested · Build 27301894".</summary>
+    internal static string DisplayBuild(string value) => string.Join(" · ", value.Split(", ")
+        .Where(part => !part.StartsWith("the one on", StringComparison.Ordinal))
+        .OrderBy(part => part.StartsWith("build", StringComparison.Ordinal))
+        .Select(part => part.StartsWith('v') ? part : char.ToUpperInvariant(part[0]) + part[1..]));
 }

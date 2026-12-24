@@ -128,8 +128,8 @@ static void STS2OpenLogs(void) {
 
 static void STS2ShowStopped(void) {
 	dispatch_async(dispatch_get_main_queue(), ^{
-		// During setup the warmup's own screen is up: it carries on through a stopped picture and ends in its own Close the
-		// app, so leave it alone instead of replacing it and cutting warmup short.
+		// During setup the warmup's own screen is up: it carries on through a stopped picture and ends in its own Close
+		// app button, so leave it alone instead of replacing it and cutting warmup short.
 		if (sts2_overlay_shown()) {
 			STS2WatchLine(@"Picture stopped during setup: its screen is left as it is");
 			return;
@@ -137,7 +137,7 @@ static void STS2ShowStopped(void) {
 		sts2_overlay_show("", "The picture stopped",
 						  "The graphics chip stopped taking the game's drawing, so the screen cannot change any more. The run "
 						  "carries on from its last save when the app is opened again.",
-						  -1, "Close the app");
+						  -1, "Close app");
 	});
 }
 

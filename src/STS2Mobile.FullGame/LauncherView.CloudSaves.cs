@@ -150,9 +150,7 @@ public sealed partial class LauncherView
     {
         _dynamicButtons.Clear();
         FillCloudTable(comparison, sendFrom ?? SaveSetKind.Standard);
-        _choiceFirst.Text = first;
-        _choiceFirst.ThemeTypeVariation = LauncherTheme.PrimaryButton;
-        _choiceSecond.Text = second;
+        SetChoiceButtons(first, sendFrom.HasValue ? LauncherIconKind.CloudUpload : LauncherIconKind.CloudDownload, second);
         string title = sendFrom.HasValue ? "Send to Steam Cloud" : $"Download to {LauncherTheme.DeviceNoun()}";
         Show(null, question, form: false, navTitle: title, visible: [_cloudTable, _choiceFirst, _choiceSecond, _back]);
         _lastDynamicRebuild = () => ShowCloudChoice(comparison, question, first, second, sendFrom);

@@ -14,7 +14,7 @@ namespace STS2Mobile.FullGame;
 /// mods-pending, mods-callouts, mods-refused, mods-code, mods-relay, mods-delete, failed, version, version-update, version-stable,
 /// version-offline, switch, notprepared, cloud, cloud-modded, cloud-error, backups, backups-empty, backup-restore, account,
 /// account-signout, settings, settings-custom, scroll-check, tools, tools-confirm, tools-queued, tools-unavailable, about, download, progress,
-/// prepare, choice, delete, credentials, guard, qr, reopen, downloaded, notdownloaded, cloudgot, deleted, and for the cloud screen
+/// prepare, choice, confirm, cloudoffer, delete, credentials, guard, qr, reopen, downloaded, notdownloaded, cloudgot, deleted, and for the cloud screen
 /// cloudget, cloudsend, cloudsenddry, cloudsent, cloudnotsent, cloudnothing.
 /// </summary>
 public static class LauncherPreview
@@ -141,7 +141,20 @@ public static class LauncherPreview
             case "switch":
                 view.Step = SetupStep.Download;
                 view.ShowChoice(GameInstallMessages.Confirm(new GameVersionCheck(GameVersionProblem.None, StableNow, null, 4_760_000_000), 1_150_000_000, replacesGame: true, Beta, device: device),
-                    "Download", null, canGoBack: true);
+                    GameInstallFlow.DownloadLabel(StableNow.Branch), null, canGoBack: true,
+                    card: GameInstallFlow.ConfirmCard(new(GameVersionProblem.None, StableNow, null, 4_760_000_000), 1_150_000_000, true, Beta, null, null, device));
+                break;
+            case "confirm":
+                view.Step = SetupStep.Download;
+                var betaCheck = new GameVersionCheck(GameVersionProblem.None, BetaNow, GameProfile.Current, 4_760_000_000);
+                view.ShowChoice(GameInstallMessages.Confirm(betaCheck, 1_150_000_000, replacesGame: false, device: device), GameInstallFlow.DownloadLabel(BetaNow.Branch),
+                    null, canGoBack: true, card: GameInstallFlow.ConfirmCard(betaCheck, 1_150_000_000, false, null, null, null, device));
+                break;
+            case "cloudoffer":
+                view.Step = SetupStep.Play;
+                view.ShowChoice(CloudSaveImportFlow.Question(null, 2, 147, PreviewComparison.CloudNewest!.Value, 172, 0), CloudSaveImportFlow.DownloadLabel,
+                    CloudSaveImportFlow.KeepLabel(device), heading: CloudSaveImportFlow.PromptHeading,
+                    card: CloudSaveImportFlow.SavesCard(2, 147, 172, "2026-11-24 13:15", device));
                 break;
             case "notprepared":
                 view.Step = SetupStep.Download;
@@ -229,7 +242,8 @@ public static class LauncherPreview
                 break;
             case "choice":
                 view.Step = SetupStep.Download;
-                view.ShowChoice(GameInstallMessages.ChooseVersion, GameInstallMessages.StableLabel, GameInstallMessages.BetaLabel, canGoBack: true);
+                view.ShowChoice(GameInstallMessages.ChooseVersion, GameInstallMessages.StableLabel, GameInstallMessages.BetaLabel, canGoBack: true,
+                    GameInstallFlow.ChooseHeading, GameInstallFlow.VersionCard(new(GameVersionProblem.None, StableNow, null), new(GameVersionProblem.None, BetaNow, GameProfile.Current)));
                 break;
             case "delete":
                 view.ShowChoice(GameInstallMessages.ConfirmDelete(2_000_000_000, device), "Delete the game", null, canGoBack: true);
@@ -249,7 +263,7 @@ public static class LauncherPreview
                 break;
             case "reopen":
                 view.Step = SetupStep.Reopen;
-                view.ShowReopen("The game is ready.\nClose the app and open it again from the Home Screen, and the game starts.");
+                view.ShowReopen(Launcher.Reopen);
                 break;
             case "downloaded":
                 view.Step = SetupStep.Prepare;
@@ -268,7 +282,7 @@ public static class LauncherPreview
             case "cloudget":
                 view.ShowCloudChoice(PreviewComparison, CloudSaveImportFlow.Question(PreviewComparison, 2, 0,
                     PreviewComparison.CloudNewest!.Value, PreviewComparison.CloudFiles - PreviewComparison.Same, PreviewComparison.Same),
-                    "Download my Steam Cloud saves", $"Keep the saves on this {device}");
+                    CloudSaveImportFlow.DownloadLabel, CloudSaveImportFlow.KeepLabel(device));
                 break;
             case "cloudsend":
                 view.ShowCloudChoice(PreviewComparison, CloudSaveSendFlow.Question(PreviewComparison, dryRun: false), CloudSaveSendFlow.ConfirmLabel, CloudSaveSendFlow.DeclineLabel, SaveSetKind.Standard);
